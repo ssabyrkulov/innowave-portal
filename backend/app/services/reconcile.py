@@ -927,6 +927,8 @@ def extra_events(db: Session, cfg: "models.TaskBotSettings | None",
     for org in models.ORGS:
         if org in staff_orgs(cfg):
             out += _staff_events(db, org, today)
+        if has_nal_ledger(db, org):
+            out += tax_events(db, org, today)
         if org not in stock_orgs and org not in pay_orgs:
             continue
         if not has_nal_ledger(db, org):
@@ -1062,6 +1064,195 @@ def extra_events(db: Session, cfg: "models.TaskBotSettings | None",
     from .client_dups import nogps_events, task_events
     out += task_events(db, today)
     out += nogps_events(db, today, since)
+    return out
+
+
+# Налоги проверяются в налоговой базе: по ней сдаются декларации и по ней же
+# платятся налоги. Управленка налоги не ведёт (начисляет, но оплат в ней
+# нет), её цифры были бы шумом.
+TAX_PREFIXES = ("34", "353")
+# Таможня (3485) платится при ввозе и сверяется по ГТД, а не сроками.
+TAX_SKIP = ("3485",)
+# Подоходный налог и соцфонд идут вместе с зарплатой, а не с выручки.
+PAYROLL_TAXES = ("3420", "353")
+# Налог за месяц платится до 20-го следующего; ещё 5 дней на разнос выписки.
+TAX_DUE_DAY = 25
+# Налог с выручки ниже 0,5% — значит, он не начислен: единый налог 2%, НДС
+# 12%, налог с продаж 1%. Начисленные копейки (пеня по ручной операции) за
+# начисление не считаются.
+TAX_MIN_RATE = 0.005
+TAX_MIN_REVENUE = 10000.0
+# Недоплата меньше 100 сом — округления при разносе, а не долг.
+TAX_MIN_DEBT = 100.0
+REVENUE_ACCOUNT = "6110"
+DIVIDEND_ACCOUNT = "3540"
+# Насколько назад смотреть налоги: декларации за год ещё можно поправить.
+TAX_LOOKBACK_MONTHS = 12
+# Названия, когда журнал их не несёт (в налоговой Хайджина колонки названий
+# нет). 3480 у разных фирм — разное (налог с продаж, единый налог), поэтому
+# нейтрально.
+TAX_NAMES = {
+    "3410": "налог на прибыль / единый налог", "3411": "единый налог",
+    "3420": "подоходный налог", "3430": "НДС", "3480": "налог с выручки",
+    "3483": "налог с выручки", "3490": "прочие налоги",
+    "3531": "соцфонд", "3532": "соцфонд", "3533": "соцфонд", "3534": "ГНПФ",
+}
+
+
+def _is_tax(acc: str | None) -> bool:
+    return bool(acc) and acc.startswith(TAX_PREFIXES) and acc not in TAX_SKIP
+
+
+def _month_start(d: date, shift: int = 0) -> date:
+    y, m = divmod(d.year * 12 + d.month - 1 + shift, 12)
+    return date(y, m + 1, 1)
+
+
+def _tax_name(acc: str, names: dict) -> str:
+    name = (names.get(acc) or TAX_NAMES.get(acc) or "налог").strip()
+    return f"{name[:1].upper()}{name[1:]} ({acc})"
+
+
+def tax_events(db: Session, org: str, today: date) -> list[dict]:
+    """Налоги в налоговой базе: начислены ли и уплачены ли в срок.
+
+    Три вещи, которых документная сверка не видит:
+    * начисленный налог не уплачен к 25-му следующего месяца — по каждому
+      счёту налога; уплаченное гасит самые ранние начисления;
+    * налог с выручки не начислен — месяц с выручкой, где на счетах налогов
+      (кроме налогов с зарплаты) почти ничего не начислено;
+    * зарплата не начислена — месяц без начисления, хотя в предыдущих оно
+      было: вместе с ней не начислены подоходный налог и соцфонд;
+    * дивиденды выплачены без начисления — нет решения учредителей и налога
+      с дивидендов."""
+    E = models.LedgerEntry
+    start = _month_start(today, -TAX_LOOKBACK_MONTHS)
+    q = base_scope(db.query(
+        E.date, E.doc, E.debit_account, E.debit_name, E.credit_account,
+        E.credit_name, E.amount).filter(E.organization == org, or_(
+            E.debit_account.like("34%"), E.credit_account.like("34%"),
+            E.debit_account.like("353%"), E.credit_account.like("353%"),
+            E.debit_account == REVENUE_ACCOUNT,
+            E.credit_account == REVENUE_ACCOUNT,
+            E.debit_account == SALARY_ACCOUNT,
+            E.credit_account == SALARY_ACCOUNT,
+            E.debit_account == DIVIDEND_ACCOUNT,
+            E.credit_account == DIVIDEND_ACCOUNT)), "nal")
+    names: dict = {}
+    accrued: dict = defaultdict(list)     # счёт → [(дата, сумма)]
+    paid: dict = defaultdict(float)
+    revenue: dict = defaultdict(float)    # месяц → выручка
+    sales_tax: dict = defaultdict(float)  # месяц → налог с выручки
+    payroll: dict = defaultdict(float)    # месяц → начислено зарплаты
+    div_out = div_in = 0.0
+    div_since = None
+    for d, doc, da, dn, ka, kn, amount in q.all():
+        a = float(amount or 0)
+        if da == ka or not a:
+            continue
+        month = d.replace(day=1)
+        # Закрытие месяца переносит выручку на финансовый результат — это
+        # не продажа и не возврат.
+        closing = (doc or "").startswith("Закрытие месяца")
+        if _is_tax(ka):
+            names.setdefault(ka, kn)
+            accrued[ka].append((d, a))
+            if not ka.startswith(PAYROLL_TAXES):
+                sales_tax[month] += a
+        if _is_tax(da):
+            names.setdefault(da, dn)
+            paid[da] += a
+        if not closing:
+            if ka == REVENUE_ACCOUNT:
+                revenue[month] += a
+            if da == REVENUE_ACCOUNT:
+                revenue[month] -= a
+        if ka == SALARY_ACCOUNT:
+            payroll[month] += a
+        if da == DIVIDEND_ACCOUNT:
+            div_out += a
+            div_since = min(div_since or d, d)
+        if ka == DIVIDEND_ACCOUNT:
+            div_in += a
+    out: list[dict] = []
+
+    # 1. Начислено, но не уплачено в срок.
+    for acc, rows in accrued.items():
+        left = paid.get(acc, 0.0)
+        late: dict = defaultdict(float)
+        for d, a in sorted(rows):
+            covered = min(a, left)
+            left -= covered
+            rest = a - covered
+            due = _month_start(d, 1).replace(day=TAX_DUE_DAY)
+            if rest > 0.5 and due <= today:
+                late[d.replace(day=1)] += rest
+        total = sum(late.values())
+        if total < TAX_MIN_DEBT:
+            continue
+        first, last = min(late), max(late)
+        period = (f"{first:%m.%y}" if first == last
+                  else f"{first:%m.%y}–{last:%m.%y}")
+        out.append({
+            "key": f"{org}|tax|unpaid|{acc}",
+            "organization": org, "kind": "tax", "side": "tax",
+            "doc_date": first,
+            "doc_number": f"не уплачен за {period}",
+            "party": _tax_name(acc, names), "qty": 0,
+            "amount": round(total, 2), "is_task": True,
+        })
+
+    # 2. Налог с выручки не начислен. Месяц проверяется, когда прошёл срок
+    # декларации — 25-е следующего месяца.
+    for month, rev in sorted(revenue.items()):
+        if month < start or rev < TAX_MIN_REVENUE:
+            continue
+        if _month_start(month, 1).replace(day=TAX_DUE_DAY) > today:
+            continue
+        got = sales_tax.get(month, 0.0)
+        if got >= rev * TAX_MIN_RATE:
+            continue
+        out.append({
+            "key": f"{org}|tax|accrual|{month:%Y-%m}",
+            "organization": org, "kind": "tax", "side": "tax",
+            "doc_date": month,
+            "doc_number": (f"за {month:%m.%y} не начислен: выручка "
+                           f"{_fmt(round(rev))}, начислено {_fmt(round(got))}"),
+            "party": "Налог с выручки", "qty": 0,
+            "amount": round(rev, 2), "is_task": True,
+        })
+
+    # 3. Зарплата не начислена за месяц, хотя в одном из трёх предыдущих
+    # начислялась: с ней не начислены подоходный налог и соцфонд. Месяц
+    # проверяется с 10-го следующего — закрытие месяца по зарплате делают в
+    # начале следующего.
+    if payroll:
+        first_pay = min(m for m, v in payroll.items() if v > 0.5)
+        month = max(first_pay, start)
+        while _month_start(month, 1).replace(day=10) <= today:
+            before = [payroll.get(_month_start(month, -k), 0.0) for k in (1, 2, 3)]
+            if payroll.get(month, 0.0) < 0.5 and any(v > 0.5 for v in before):
+                out.append({
+                    "key": f"{org}|tax|payroll|{month:%Y-%m}",
+                    "organization": org, "kind": "tax", "side": "tax",
+                    "doc_date": month,
+                    "doc_number": f"за {month:%m.%y} не начислена зарплата",
+                    "party": "Подоходный налог и соцфонд", "qty": 0,
+                    "amount": 0, "is_task": True,
+                })
+            month = _month_start(month, 1)
+
+    # 4. Дивиденды выплачены без начисления.
+    excess = div_out - div_in
+    if excess >= 1:
+        out.append({
+            "key": f"{org}|tax|dividends",
+            "organization": org, "kind": "tax", "side": "tax",
+            "doc_date": div_since,
+            "doc_number": "дивиденды выплачены без начисления",
+            "party": f"Дивиденды ({DIVIDEND_ACCOUNT})", "qty": 0,
+            "amount": round(excess, 2), "is_task": True,
+        })
     return out
 
 

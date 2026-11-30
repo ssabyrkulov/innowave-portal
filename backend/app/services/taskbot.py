@@ -66,7 +66,7 @@ KIND = {"sale": "Реализация", "return": "Возврат", "writeoff": 
         "qr": "QR-оплата", "qrtax": "QR-оплата (налоговая)",
         "bank": "Выписка банка", "bankfee": "Комиссии банка",
         "esf": "Номер ЭСФ", "esfdup": "Дубль номера ЭСФ", "salary": "Зарплата", "accountable": "Подотчёт",
-        "osh": "Склад Ош", "clientdup": "Дубль точки",
+        "tax": "Налоги", "osh": "Склад Ош", "clientdup": "Дубль точки",
         "nogps": "Точка без GPS"}
 
 
@@ -227,8 +227,9 @@ def responsible_id(cfg: models.TaskBotSettings, e: models.ContourEvent) -> int |
         # QR, которых нет в налоговой, вносит свой человек; не выбран —
         # ответственный за налоговую.
         return cfg.qr_tax_user_id or cfg.nal_user_id
-    if e.kind in ("esf", "esfdup"):
-        # ЭСФ выписывает и номер вносит налоговая.
+    if e.kind in ("esf", "esfdup", "tax"):
+        # ЭСФ выписывает и номер вносит налоговая; налоги начисляет и платит
+        # тоже она.
         return cfg.nal_user_id
     if e.kind in ("bank", "bankfee"):
         # Операции из выписки банка вносит тот, кто ведёт базу, где её нет.
@@ -258,6 +259,23 @@ def responsible_id(cfg: models.TaskBotSettings, e: models.ContourEvent) -> int |
 KIND_ACC = {"sale": "реализацию", "return": "возврат от покупателя",
             "writeoff": "списание", "purchase": "поступление",
             "payment": "оплату"}
+
+
+def _tax_line(e: models.ContourEvent) -> str:
+    """«НДС (3430) не уплачен за 05.26–10.26 — 222 373 сом» и т.п.; что
+    делать — по виду проверки (он зашит в ключ события)."""
+    what = (e.key or "").split("|")[2] if (e.key or "").count("|") >= 2 else ""
+    if what == "accrual":
+        return (f"налог с выручки {_e(e.doc_number)} — начислить и сверить "
+                f"с поданной декларацией (если в ней тоже нет — уточнённая)")
+    if what == "payroll":
+        return (f"{_e(e.doc_number)} — с ней не начислены подоходный налог и "
+                f"соцфонд; провести закрытие месяца по зарплате")
+    if what == "dividends":
+        return (f"{_e(e.party)}: выплачено {_money(e.amount)} сом без "
+                f"начисления — нужно решение учредителей и налог с дивидендов")
+    return (f"{_e(e.party)} {_e(e.doc_number)} — {_money(e.amount)} сом: "
+            f"уплатить, а если уплачено — провести оплату")
 
 
 def task_text(e: models.ContourEvent) -> str:
@@ -340,6 +358,8 @@ def task_text(e: models.ContourEvent) -> str:
                 f"Товар этому магазину везут со склада Хайджин в Оше, а "
                 f"Инновейв продаёт со склада в Бишкеке; без перемещения в Оше "
                 f"по 1С остаётся товар, которого там уже нет")
+    if e.kind == "tax":
+        return f"Налоги в налоговой: {_tax_line(e)}"
     if e.kind == "salary":
         where = "управленке" if e.side == "upr" else "налоговой"
         return (f"Зарплата в {where}: «{_e(e.party)}» выплачено на "
@@ -489,6 +509,8 @@ def _item_text(e: models.ContourEvent) -> str:
                 f"{_money(e.amount)} — по управленке «{_e(upr)}»")
     if e.kind in ("salary", "accountable"):
         return f"{_e(e.party)} — {_money(e.amount)} сом ({_e(e.doc_number)})"
+    if e.kind == "tax":
+        return _tax_line(e)
     if e.kind in ("qr", "qrtax"):
         note = "" if e.party in (None, "", "QR") else f" — «{_e(e.party)}»"
         return f"{e.doc_date:%d.%m} {_e(e.doc_number)} — {_money(e.amount)} сом{note}"
@@ -519,6 +541,9 @@ def group_head(e: models.ContourEvent, n: int) -> str:
                 f"деактивировать в SalesDoc и объединить в 1С с оставляемой")
     if e.kind == "stock":
         return f"Остатки: найти, почему налоговая не сходится с управленкой ({n})"
+    if e.kind == "tax":
+        return (f"Налоги в налоговой ({n}): начислить и уплатить в срок — "
+                f"налог за месяц до 20-го следующего")
     if e.kind == "salary":
         where = "управленке" if e.side == "upr" else "налоговой"
         return (f"Зарплата в {where}: выплачено больше, чем начислено ({n}) — "
