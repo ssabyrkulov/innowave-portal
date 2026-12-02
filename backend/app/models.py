@@ -1635,3 +1635,27 @@ class QrPayment(Base):
     point: Mapped[str | None] = mapped_column(String, nullable=True)
     comment: Mapped[str | None] = mapped_column(String, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class BCProjectMark(Base):
+    """Ручные отметки по проекту Blue Carbon: что в 1С не видно.
+
+    Поставку 1С показывает реализацией, а монтаж — только расходами на
+    объект: закончен ли он, не скажет ни одна проводка. Здесь это отмечает
+    человек — «установлено такого-то», «монтаж не нужен», — и отметка
+    перекрывает догадку по 1С. Ключ — имя проекта, как его отдаёт страница
+    (покупатель или объект в 1С)."""
+
+    __tablename__ = "bc_project_marks"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String, unique=True, nullable=False, index=True)
+    # done — поставлено; пусто — смотреть 1С.
+    delivery: Mapped[str | None] = mapped_column(String, nullable=True)
+    delivered_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    # done — установлено, progress — идёт, not_needed — не нужен; пусто — 1С.
+    install: Mapped[str | None] = mapped_column(String, nullable=True)
+    installed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
+    note: Mapped[str | None] = mapped_column(String, nullable=True)
+    updated_by: Mapped[str | None] = mapped_column(String, nullable=True)
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

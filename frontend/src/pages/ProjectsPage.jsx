@@ -20,6 +20,9 @@ const FILTERS = [
   { key: 'all', label: 'Все' },
   { key: 'bad', label: 'Просрочено', test: (p) => ['overdue', 'nopay'].includes(p.status) },
   { key: 'waiting', label: 'Ждём оплату', test: (p) => p.status === 'waiting' },
+  { key: 'notdelivered', label: 'Не поставлено', test: (p) => p.delivery.state === 'waiting' },
+  { key: 'install', label: 'Монтаж не подтверждён',
+    test: (p) => p.delivery.state === 'done' && ['likely', 'unknown', 'progress'].includes(p.install.state) },
   { key: 'open', label: 'В работе', test: (p) => !['closed', 'tail'].includes(p.status) },
   { key: 'closed', label: 'Закрытые', test: (p) => ['closed', 'tail'].includes(p.status) },
 ]
@@ -28,6 +31,7 @@ const STAGE_LABEL = {
   prepay: 'Предоплата → отгрузка',
   install: 'Монтаж и расходы по объекту',
   ship: 'Отгрузки / акты',
+  installed: 'Установлено',
   wait: 'Ждём оплату',
   pay: 'Оплата после отгрузки',
 }
@@ -35,6 +39,101 @@ const STAGE_LABEL = {
 const EVENT_LABEL = {
   sale: 'Отгрузка / акт', return: 'Возврат / сторно', payment: 'Оплата',
   refund: 'Возврат денег', cost: 'Расход по объекту',
+}
+
+const DELIVERY = {
+  done: { icon: '✓', text: 'поставлено', cls: 'pj-ok' },
+  waiting: { icon: '⏳', text: 'не отгружено', cls: 'pj-warn' },
+  none: { icon: '', text: '—', cls: 'muted' },
+}
+const INSTALL = {
+  done: { icon: '✓', text: 'установлено', cls: 'pj-ok' },
+  progress: { icon: '🔧', text: 'идёт', cls: 'pj-warn' },
+  likely: { icon: '?', text: 'подтвердить', cls: 'pj-ask' },
+  unknown: { icon: '?', text: 'нет данных', cls: 'pj-ask' },
+  not_needed: { icon: '', text: 'не нужен', cls: 'muted' },
+}
+
+function DeliveryCell({ d }) {
+  const k = DELIVERY[d.state] || DELIVERY.none
+  return (
+    <div className={`pj-stat ${k.cls}`} title={d.source === 'manual' ? 'отмечено вручную' : 'по 1С'}>
+      <b>{k.icon} {k.text}</b>
+      {d.date && <span>{short(d.date)}{d.last && d.last !== d.date ? `–${short(d.last)}` : ''}{d.source === 'manual' ? ' ✎' : ''}</span>}
+    </div>
+  )
+}
+
+function InstallCell({ i }) {
+  const k = INSTALL[i.state] || INSTALL.unknown
+  let when = ''
+  if (i.state === 'done' && i.date) when = short(i.date)
+  else if (i.state === 'progress' && i.from) when = `с ${short(i.from)}`
+  else if (i.state === 'likely' && i.date) when = `монтаж до ${short(i.date)}`
+  return (
+    <div className={`pj-stat ${k.cls}`} title={i.source === 'manual' ? 'отмечено вручную' : 'по 1С: расходы по объекту'}>
+      <b>{k.icon} {k.text}</b>
+      {(when || i.source === 'manual') && <span>{when}{i.source === 'manual' ? ' ✎' : ''}</span>}
+    </div>
+  )
+}
+
+function MarkForm({ p, onSaved }) {
+  const [delivery, setDelivery] = useState(p.delivery.source === 'manual' ? 'done' : '')
+  const [deliveredOn, setDeliveredOn] = useState(p.delivery.source === 'manual' ? (p.delivery.date || '') : '')
+  const [install, setInstall] = useState(p.install.source === 'manual' ? p.install.state : '')
+  const [installedOn, setInstalledOn] = useState(p.install.source === 'manual' ? (p.install.date || '') : '')
+  const [note, setNote] = useState(p.note || '')
+  const [busy, setBusy] = useState(false)
+
+  async function save() {
+    setBusy(true)
+    try {
+      await api.bcProjectMark({
+        name: p.name,
+        delivery: delivery || null, delivered_on: deliveredOn || null,
+        install: install || null, installed_on: installedOn || null,
+        note,
+      })
+      await onSaved()
+    } catch (e) {
+      alert('Ошибка: ' + e.message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="pj-mark">
+      <label>
+        <span>Поставка</span>
+        <select value={delivery} onChange={(e) => setDelivery(e.target.value)}>
+          <option value="">как в 1С</option>
+          <option value="done">поставлено</option>
+        </select>
+        <input type="date" value={deliveredOn} disabled={!delivery}
+          onChange={(e) => setDeliveredOn(e.target.value)} />
+      </label>
+      <label>
+        <span>Монтаж</span>
+        <select value={install} onChange={(e) => setInstall(e.target.value)}>
+          <option value="">как в 1С</option>
+          <option value="progress">идёт</option>
+          <option value="done">установлено</option>
+          <option value="not_needed">не нужен</option>
+        </select>
+        <input type="date" value={installedOn} disabled={install !== 'done'}
+          onChange={(e) => setInstalledOn(e.target.value)} />
+      </label>
+      <label className="pj-mark-note">
+        <span>Комментарий</span>
+        <input value={note} placeholder="что осталось, кто отвечает…" onChange={(e) => setNote(e.target.value)} />
+      </label>
+      <button className="btn btn-primary btn-sm" disabled={busy} onClick={save}>
+        {busy ? 'Сохраняю…' : 'Сохранить'}
+      </button>
+    </div>
+  )
 }
 
 const DAY = 86400000
@@ -45,7 +144,7 @@ const money = (v) => formatMoney(Math.round(v || 0), '')
 const RU_MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг',
   'сен', 'окт', 'ноя', 'дек']
 
-function Card({ p, onClose, overdueDays }) {
+function Card({ p, onClose, overdueDays, onSaved }) {
   const st = STATUS[p.status] || STATUS.closed
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -63,6 +162,13 @@ function Card({ p, onClose, overdueDays }) {
         {p.objects.length > 0 && (
           <p className="muted pj-card-obj">Объект в 1С: {p.objects.join(' · ')}</p>
         )}
+        <h3 className="pj-card-h">Поставка и монтаж</h3>
+        <div className="pj-card-status">
+          <div><span>Поставка</span><DeliveryCell d={p.delivery} /></div>
+          <div><span>Монтаж</span><InstallCell i={p.install} /></div>
+        </div>
+        {p.note && <p className="pj-card-note">💬 {p.note}{p.mark_by ? <span className="muted"> — {p.mark_by}</span> : null}</p>}
+        <MarkForm p={p} onSaved={onSaved} />
         <div className="pj-card-money">
           <div><span>Продано</span><b>{money(p.sold)}</b></div>
           <div><span>Оплачено</span><b>{money(p.paid)}</b>
@@ -112,9 +218,14 @@ export default function ProjectsPage() {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(null)
 
-  useEffect(() => {
-    api.bcProjects().then(setData).catch((e) => setError(e.message))
-  }, [])
+  function load() {
+    return api.bcProjects().then((d) => {
+      setData(d)
+      // Открытая карточка — обновлённая версия того же проекта.
+      setOpen((cur) => (cur ? d.projects.find((x) => x.name === cur.name) || null : cur))
+    }).catch((e) => setError(e.message))
+  }
+  useEffect(() => { load() }, [])
 
   const rows = useMemo(() => {
     if (!data) return []
@@ -167,6 +278,8 @@ export default function ProjectsPage() {
 
       <div className="pj-tiles">
         <div className="pj-tile"><span>В работе</span><b>{s.active}</b><em>из {s.projects} объектов</em></div>
+        <div className="pj-tile"><span>Поставлено / установлено</span><b>{s.delivered} / {s.installed}</b>
+          <em>не отгружено {s.not_delivered} · монтаж идёт {s.install_progress} · подтвердить {s.install_check}</em></div>
         <div className="pj-tile"><span>Продано</span><b>{money(s.sold)}</b><em>оплачено {money(s.paid)}</em></div>
         <div className="pj-tile pj-tile-warn"><span>Ждём оплату</span><b>{money(s.debt)}</b>
           <em>авансы покупателей {money(s.advances)}</em></div>
@@ -198,6 +311,7 @@ export default function ProjectsPage() {
         <span><i className="pj-dot pj-s-wait pj-late" />Просрочка</span>
         <span><i className="pj-dot pj-s-pay" />Оплата после отгрузки</span>
         <span><i className="pj-mark-pay" />Оплата</span>
+        <span><b className="pj-ok">✓</b> Установлено</span>
       </div>
 
       <div className="pj-gantt-wrap">
@@ -209,6 +323,7 @@ export default function ProjectsPage() {
                 <div key={m.label} className="pj-month" style={{ left: `${m.left}%`, width: `${m.width}%` }}>{m.label}</div>
               ))}
             </div>
+            <div className="pj-stats pj-stats-head"><span>Поставка</span><span>Монтаж</span></div>
             <div className="pj-money pj-money-head">
               <span>Продано</span><span>Оплачено</span><span>Долг</span><span>Маржа</span>
             </div>
@@ -233,6 +348,10 @@ export default function ProjectsPage() {
                   ))}
                   <div className="pj-today" style={{ left: `${scale.today}%` }} />
                   {p.stages.map((sg, i) => {
+                    if (sg.kind === 'installed') {
+                      return <b key={i} className="pj-mark-inst" style={{ left: `${scale.pos(sg.start)}%` }}
+                        title={`Установлено ${fdate(sg.start)}`}>✓</b>
+                    }
                     const left = scale.pos(sg.start)
                     const width = Math.max(scale.pos(sg.end) - left, 0.6)
                     return (
@@ -246,6 +365,10 @@ export default function ProjectsPage() {
                     <i key={i} className="pj-mark-pay" style={{ left: `${scale.pos(e.date)}%` }}
                       title={`Оплата ${fdate(e.date)}: ${money(e.amount)}`} />
                   ))}
+                </div>
+                <div className="pj-stats">
+                  <DeliveryCell d={p.delivery} />
+                  <InstallCell i={p.install} />
                 </div>
                 <div className="pj-money">
                   <span>{p.sold ? money(p.sold) : '—'}</span>
@@ -261,7 +384,7 @@ export default function ProjectsPage() {
                     {p.debt > 1 ? money(p.debt) : p.debt < -1 ? `аванс ${money(-p.debt)}` : '0'}
                   </span>
                   <span className={p.margin < 0 ? 'pj-neg' : ''}>
-                    {p.margin_pct != null ? `${p.margin_pct}%` : money(-p.object_cost)}
+                    {p.margin_pct != null ? `${p.margin_pct}%` : '—'}
                   </span>
                 </div>
               </div>
@@ -277,7 +400,7 @@ export default function ProjectsPage() {
         долг. Маржа — продажи минус себестоимость товара и расходы по объекту.
         Сегодня — вертикальная линия. Нажмите на строку — откроется карточка.
       </p>
-      {open && <Card p={open} onClose={() => setOpen(null)} overdueDays={overdueDays} />}
+      {open && <Card p={open} onClose={() => setOpen(null)} overdueDays={overdueDays} onSaved={load} />}
     </div>
   )
 }

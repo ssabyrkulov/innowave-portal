@@ -35,6 +35,9 @@ MONEY_PREFIXES = ("11", "12")
 # Отгрузили и ждём оплату дольше месяца — это уже просрочка, а не «ещё
 # не дошли деньги».
 OVERDUE_DAYS = 30
+# Последний расход по объекту свежее двух недель — монтаж, скорее всего,
+# ещё идёт; старше — похоже, закончен, но это должен подтвердить человек.
+INSTALL_FRESH_DAYS = 14
 # Недоплата меньше 1% суммы и меньше 5 000 сом — хвост (округления, скидка
 # при расчёте), а не долг, который надо выбивать.
 TAIL_SHARE = 0.01
@@ -59,7 +62,39 @@ def _no_contract(name: str | None) -> bool:
     return "без дог" in (name or "").lower()
 
 
+def _delivery(sales: list, paid: float, mark) -> dict:
+    """Поставлено ли: ручная отметка, иначе реализация в 1С."""
+    if mark and mark.delivery == "done":
+        return {"state": "done", "date": mark.delivered_on and mark.delivered_on.isoformat(),
+                "source": "manual"}
+    if sales:
+        return {"state": "done", "date": sales[0]["date"].isoformat(),
+                "last": sales[-1]["date"].isoformat(), "source": "1c"}
+    if paid > 1:
+        return {"state": "waiting", "date": None, "source": "1c"}
+    return {"state": "none", "date": None, "source": "1c"}
+
+
+def _install(name: str, objects: list, costs: list, today: date, mark) -> dict:
+    """Установлено ли. 1С знает только расходы на объект, поэтому без
+    отметки это догадка: свежие расходы — идёт, давние — «был, подтвердите»."""
+    if mark and mark.install:
+        return {"state": mark.install,
+                "date": mark.installed_on and mark.installed_on.isoformat(),
+                "source": "manual"}
+    text = " ".join([name, *objects]).lower()
+    if "без установки" in text:
+        return {"state": "not_needed", "date": None, "source": "1c"}
+    if costs:
+        first, last = costs[0]["date"], costs[-1]["date"]
+        state = "progress" if (today - last).days <= INSTALL_FRESH_DAYS else "likely"
+        return {"state": state, "date": last.isoformat(),
+                "from": first.isoformat(), "source": "1c"}
+    return {"state": "unknown", "date": None, "source": "1c"}
+
+
 def build_projects(db: Session, today: date) -> dict:
+    marks = {m.name: m for m in db.query(models.BCProjectMark).all()}
     E = models.LedgerEntry
     rows = base_scope(db.query(
         E.date, E.doc, E.doc_guid, E.debit_account, E.debit_sub,
@@ -220,8 +255,21 @@ def build_projects(db: Session, today: date) -> dict:
         else:
             status = "closed"
 
+        mark = marks.get(p["name"])
+        delivery, install = _delivery(sales, paid, mark), _install(
+            p["name"], p["objects"], costs, today, mark)
+        if install["state"] == "done" and install.get("date"):
+            stages.append({"kind": "installed", "label": "Установлено",
+                           "start": date.fromisoformat(install["date"]),
+                           "end": date.fromisoformat(install["date"]),
+                           "open": False})
+
         margin = round(sold - p["goods_cost"] - p["object_cost"], 2)
         out.append({
+            "delivery": delivery,
+            "install": install,
+            "note": mark.note if mark else None,
+            "mark_by": mark.updated_by if mark else None,
             "name": p["name"],
             "client": p["client"],
             "objects": p["objects"],
@@ -261,6 +309,12 @@ def build_projects(db: Session, today: date) -> dict:
         "advances": round(sum(-x["debt"] for x in out if x["debt"] < -1), 2),
         "no_contract": sum(1 for x in out if x["no_contract"]),
         "margin": round(sum(x["margin"] for x in out if x["sold"] > 0), 2),
+        "delivered": sum(1 for x in out if x["delivery"]["state"] == "done"),
+        "not_delivered": sum(1 for x in out if x["delivery"]["state"] == "waiting"),
+        "installed": sum(1 for x in out if x["install"]["state"] == "done"),
+        "install_progress": sum(1 for x in out if x["install"]["state"] == "progress"),
+        "install_check": sum(1 for x in out if x["install"]["state"] in ("likely", "unknown")
+                             and x["delivery"]["state"] == "done"),
     }
     updated = max(r[0] for r in rows)
     return {"available": True, "today": today.isoformat(),
