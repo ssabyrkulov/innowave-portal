@@ -21,6 +21,7 @@ import OperationsPage from './pages/OperationsPage'
 import SalesDocPage from './pages/SalesDocPage'
 import IdMatchPage from './pages/IdMatchPage'
 import TaxPage from './pages/TaxPage'
+import ProjectsPage from './pages/ProjectsPage'
 
 function Protected({ children, adminOnly = false }) {
   const { user, loading } = useAuth()
@@ -57,6 +58,7 @@ export default function App() {
         <Route path="id-match" element={<IdMatchPage />} />
         <Route path="tax" element={<TaxPage />} />
         <Route path="contours" element={<ContoursPage />} />
+        <Route path="projects" element={<ProjectsPage />} />
         <Route path="accounting" element={<AccountingPage />} />
         <Route path="work" element={<WorkPage />} />
         <Route

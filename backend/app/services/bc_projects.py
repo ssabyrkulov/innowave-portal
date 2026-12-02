@@ -1,0 +1,268 @@
+"""Проекты Blue Carbon — объекты от предоплаты до последнего сома.
+
+Blue Carbon продаёт не коробки, а объекты: панели, инверторы и монтаж для
+школы, айыл окмоту, фермера. Каждый объект живёт месяцами — предоплата,
+закупка, отгрузка, монтаж, акт, оплата, — и всё это уже лежит в журнале
+проводок управленки, только вперемешку. Здесь журнал собирается обратно в
+объекты: этапы с датами для диаграммы Ганта и деньги рядом.
+
+Проект — покупатель (счета 1410/3210). Расходы монтажа ведутся в 1С
+отдельно, по объектам (субконто счёта 7400.1: «Ала тоо, Салымбаев Р. З.»), и
+к покупателю привязываются по общему слову — фамилии или месту. Объект, у
+которого покупателя не нашлось, — отдельная строка: монтаж без продажи тоже
+нужно видеть.
+"""
+
+import re
+from collections import defaultdict
+from datetime import date, timedelta
+
+from sqlalchemy import or_
+from sqlalchemy.orm import Session
+
+from .. import models
+from ..routers.ledger import base_scope
+
+ORG = "bluecarbon"
+CUSTOMER_ACCOUNTS = ("1410", "3210")
+# Выручка: 6110 — товары и монтаж, 6120 — прочая реализация (её сторно по
+# покупателю — тоже возврат).
+REVENUE_PREFIX = "61"
+OBJECT_COST_ACCOUNT = "7400.1"
+GOODS_COST_PREFIX = "72"
+GOODS_PREFIXES = ("161", "162", "163", "164")
+MONEY_PREFIXES = ("11", "12")
+# Отгрузили и ждём оплату дольше месяца — это уже просрочка, а не «ещё
+# не дошли деньги».
+OVERDUE_DAYS = 30
+# Недоплата меньше 1% суммы и меньше 5 000 сом — хвост (округления, скидка
+# при расчёте), а не долг, который надо выбивать.
+TAIL_SHARE = 0.01
+TAIL_MAX = 5000.0
+NO_OBJECT = "Расходы монтажа без объекта"
+# Слова, которые есть в названиях многих объектов и покупателей и ничего не
+# говорят о том, чей это объект.
+STOP_WORDS = {
+    "объект", "без", "дог", "договора", "договор", "ч/з", "через", "ип",
+    "осоо", "оао", "айыл", "окмоту", "окмот", "айылного", "аймака", "г",
+    "установки", "сотрудник", "основной", "уулу", "кызы",
+}
+
+
+def _tokens(name: str | None) -> set[str]:
+    s = (name or "").lower().replace("ё", "е")
+    s = re.sub(r"[\(\)\.,/\-]", " ", s)
+    return {w for w in s.split() if len(w) >= 3 and w not in STOP_WORDS}
+
+
+def _no_contract(name: str | None) -> bool:
+    return "без дог" in (name or "").lower()
+
+
+def build_projects(db: Session, today: date) -> dict:
+    E = models.LedgerEntry
+    rows = base_scope(db.query(
+        E.date, E.doc, E.doc_guid, E.debit_account, E.debit_sub,
+        E.debit_sub2, E.credit_account, E.credit_sub, E.amount, E.content)
+        .filter(E.organization == ORG), "upr").all()
+    if not rows:
+        return {"available": False, "projects": [], "summary": {}}
+
+    projects: dict[str, dict] = {}
+
+    def proj(name: str) -> dict:
+        p = projects.get(name)
+        if p is None:
+            p = projects[name] = {
+                "name": name, "client": name, "objects": [],
+                "events": [], "sold": 0.0, "paid": 0.0, "goods_cost": 0.0,
+                "object_cost": 0.0,
+            }
+        return p
+
+    sale_client: dict[str, str] = {}   # документ → покупатель
+    doc_cost: dict[str, float] = defaultdict(float)
+    objects: dict[str, list] = defaultdict(list)  # объект → [(дата, сумма, документ, содержание)]
+
+    for d, doc, guid, da, ds, ds2, ka, ks, amount, content in rows:
+        a = float(amount or 0)
+        if not a or (doc or "").startswith("Закрытие месяца"):
+            continue
+        ds, ks = (ds or "").strip(), (ks or "").strip()
+        # Зачёт аванса того же покупателя внутри 1410/3210 — не событие.
+        if da in CUSTOMER_ACCOUNTS and ka in CUSTOMER_ACCOUNTS and ds == ks:
+            continue
+        if da in CUSTOMER_ACCOUNTS and (ka or "").startswith(REVENUE_PREFIX):
+            p = proj(ds)
+            p["sold"] += a
+            p["events"].append({"date": d, "kind": "sale", "amount": a, "doc": doc})
+            sale_client[guid or doc] = ds
+        elif ka in CUSTOMER_ACCOUNTS and (da or "").startswith(REVENUE_PREFIX):
+            p = proj(ks)
+            p["sold"] -= a
+            p["events"].append({"date": d, "kind": "return", "amount": -a, "doc": doc})
+        elif ka in CUSTOMER_ACCOUNTS and (da or "").startswith(MONEY_PREFIXES):
+            p = proj(ks)
+            p["paid"] += a
+            p["events"].append({"date": d, "kind": "payment", "amount": a, "doc": doc})
+        elif da in CUSTOMER_ACCOUNTS and (ka or "").startswith(MONEY_PREFIXES):
+            p = proj(ds)
+            p["paid"] -= a
+            p["events"].append({"date": d, "kind": "refund", "amount": -a, "doc": doc})
+        if (da or "").startswith(GOODS_COST_PREFIX) and (ka or "").startswith(GOODS_PREFIXES):
+            doc_cost[guid or doc] += a
+        # 7400.1: первое субконто — статья («Установка монтажа»), второе —
+        # объект («Ала тоо, Салымбаев Р. З.»). Без объекта расход идёт в
+        # общую строку «Расходы монтажа без объекта».
+        if da == OBJECT_COST_ACCOUNT:
+            obj = (ds2 or "").strip() or NO_OBJECT
+            objects[obj].append((d, a, doc, ds or content))
+
+    for key, cost in doc_cost.items():
+        client = sale_client.get(key)
+        if client:
+            projects[client]["goods_cost"] += cost
+
+    # Объекты монтажа — к покупателю по общему слову названия.
+    client_tokens = {name: _tokens(name) for name in projects}
+    for obj, items in objects.items():
+        ot = _tokens(obj)
+        # Общее место («Баткен») бывает у двух покупателей, фамилия — у
+        # одного: побеждает покупатель с самым длинным совпадением.
+        scored = sorted(((sum(len(w) for w in ot & t), n)
+                         for n, t in client_tokens.items() if ot & t),
+                        reverse=True)
+        unique = (obj != NO_OBJECT and scored
+                  and (len(scored) == 1 or scored[0][0] > scored[1][0]))
+        target = proj(scored[0][1] if unique else obj)
+        if not unique:
+            target["client"] = None
+        target["objects"].append(obj)
+        for d, a, doc, content in items:
+            target["object_cost"] += a
+            target["events"].append({"date": d, "kind": "cost", "amount": a,
+                                     "doc": doc, "note": content or obj})
+
+    out = []
+    for p in projects.values():
+        # Строки одного документа (реализация из пяти позиций, авансовый
+        # отчёт из десяти чеков) — одно событие.
+        merged: dict = {}
+        for e in p["events"]:
+            k = (e["date"], e["kind"], e["doc"])
+            m = merged.get(k)
+            if m is None:
+                merged[k] = dict(e)
+            else:
+                m["amount"] += e["amount"]
+                if e.get("note") and e["note"] not in (m.get("note") or ""):
+                    m["note"] = f"{m['note']}, {e['note']}" if m.get("note") else e["note"]
+        ev = sorted(merged.values(), key=lambda e: (e["date"], e["kind"]))
+        if not ev:
+            continue
+        sales = [e for e in ev if e["kind"] in ("sale", "return")]
+        pays = [e for e in ev if e["kind"] in ("payment", "refund")]
+        costs = [e for e in ev if e["kind"] == "cost"]
+        sold, paid = round(p["sold"], 2), round(p["paid"], 2)
+        debt = round(sold - paid, 2)
+        first_sale = sales[0]["date"] if sales else None
+        last_sale = sales[-1]["date"] if sales else None
+        first_pay = pays[0]["date"] if pays else None
+        last_pay = pays[-1]["date"] if pays else None
+
+        # Когда оплата догнала отгрузки — день, после которого долг закрыт.
+        paid_off = None
+        if sales and debt <= 1:
+            s = q = 0.0
+            for e in ev:
+                if e["kind"] in ("sale", "return"):
+                    s += e["amount"]
+                elif e["kind"] in ("payment", "refund"):
+                    q += e["amount"]
+                if s > 0 and q >= s - 1:
+                    paid_off = e["date"]
+            paid_off = paid_off or last_pay
+
+        stages = []
+        if first_pay and (not first_sale or first_pay < first_sale):
+            stages.append({"kind": "prepay", "label": "Предоплата → отгрузка",
+                           "start": first_pay, "end": first_sale or today,
+                           "open": not first_sale})
+        if costs:
+            stages.append({"kind": "install", "label": "Монтаж и расходы по объекту",
+                           "start": costs[0]["date"], "end": costs[-1]["date"],
+                           "open": False})
+        if sales:
+            stages.append({"kind": "ship", "label": "Отгрузки / акты",
+                           "start": first_sale, "end": last_sale, "open": False})
+            tail = 1 < debt <= min(TAIL_MAX, sold * TAIL_SHARE)
+            if debt > 1 and not tail:
+                stages.append({"kind": "wait", "label": "Ждём оплату",
+                               "start": last_sale, "end": today, "open": True})
+            elif paid_off and paid_off > last_sale:
+                stages.append({"kind": "pay", "label": "Оплата после отгрузки",
+                               "start": last_sale, "end": paid_off, "open": False})
+
+        days_wait = (today - last_sale).days if (sales and debt > 1) else 0
+        if not sales and paid > 1:
+            status = "prepaid"
+        elif not sales:
+            status = "install"
+        elif 1 < debt <= min(TAIL_MAX, sold * TAIL_SHARE):
+            status = "tail"
+            days_wait = 0
+        elif debt > 1 and paid < 1:
+            status = "nopay" if days_wait > OVERDUE_DAYS else "waiting"
+        elif debt > 1:
+            status = "overdue" if days_wait > OVERDUE_DAYS else "waiting"
+        elif debt < -1:
+            status = "prepaid"
+        else:
+            status = "closed"
+
+        margin = round(sold - p["goods_cost"] - p["object_cost"], 2)
+        out.append({
+            "name": p["name"],
+            "client": p["client"],
+            "objects": p["objects"],
+            "no_contract": _no_contract(p["name"]) or any(_no_contract(o) for o in p["objects"]),
+            "status": status,
+            "sold": sold, "paid": paid, "debt": debt,
+            "paid_pct": round(paid / sold * 100) if sold > 0 else None,
+            "goods_cost": round(p["goods_cost"], 2),
+            "object_cost": round(p["object_cost"], 2),
+            "margin": margin,
+            "margin_pct": round(margin / sold * 100) if sold > 0 else None,
+            "start": ev[0]["date"].isoformat(),
+            "end": max(ev[-1]["date"], today if status in ("waiting", "overdue", "nopay", "prepaid") else ev[-1]["date"]).isoformat(),
+            "first_sale": first_sale and first_sale.isoformat(),
+            "last_sale": last_sale and last_sale.isoformat(),
+            "last_payment": last_pay and last_pay.isoformat(),
+            "paid_off": paid_off and paid_off.isoformat(),
+            "days_waiting": days_wait,
+            "stages": [{**s, "start": s["start"].isoformat(),
+                        "end": s["end"].isoformat()} for s in stages],
+            "events": [{**e, "date": e["date"].isoformat(),
+                        "amount": round(e["amount"], 2)} for e in ev],
+        })
+
+    rank = {"overdue": 0, "nopay": 0, "waiting": 1, "prepaid": 2,
+            "install": 3, "tail": 4, "closed": 5}
+    out.sort(key=lambda x: (rank[x["status"]], -abs(x["debt"]), x["name"]))
+    debt_rows = [x for x in out if x["debt"] > 1]
+    summary = {
+        "projects": len(out),
+        "active": sum(1 for x in out if x["status"] not in ("closed", "tail")),
+        "sold": round(sum(x["sold"] for x in out), 2),
+        "paid": round(sum(x["paid"] for x in out), 2),
+        "debt": round(sum(x["debt"] for x in debt_rows), 2),
+        "overdue": round(sum(x["debt"] for x in debt_rows
+                             if x["status"] in ("overdue", "nopay")), 2),
+        "advances": round(sum(-x["debt"] for x in out if x["debt"] < -1), 2),
+        "no_contract": sum(1 for x in out if x["no_contract"]),
+        "margin": round(sum(x["margin"] for x in out if x["sold"] > 0), 2),
+    }
+    updated = max(r[0] for r in rows)
+    return {"available": True, "today": today.isoformat(),
+            "data_until": updated.isoformat(), "overdue_days": OVERDUE_DAYS,
+            "summary": summary, "projects": out}

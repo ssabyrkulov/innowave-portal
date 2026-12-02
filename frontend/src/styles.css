@@ -3227,3 +3227,167 @@ th.num .th-sort { justify-content: flex-end; }
 .tb-enabled { display: inline-flex; align-items: center; gap: 6px; margin-right: 10px; font-weight: normal; }
 .tb-enabled input { width: auto; margin: 0; }
 .ce-note { flex: 1; min-width: 240px; }
+
+/* ---------- Согласование на телефоне ----------
+   Список — компактные карточки; карточка заявки — на весь экран, решения
+   (утвердить / вернуть / отклонить) закреплены внизу под большим пальцем. */
+.req-cards { display: none; }
+.req-close { display: none; }
+.req-extra-mobile { display: none; }
+.lbl-short { display: none; }
+
+@media (max-width: 840px) {
+  .req-table { display: none; }
+  .req-cards { display: flex; flex-direction: column; gap: 8px; }
+  .req-cards-empty { padding: 24px 8px; text-align: center; }
+
+  .req-card {
+    display: flex; flex-direction: column; gap: 4px; width: 100%;
+    text-align: left; font: inherit; color: var(--text); cursor: pointer;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: var(--r-md); padding: 12px 14px;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .req-card:active { background: var(--surface-2); }
+  .req-card-late { border-color: var(--out); background: var(--out-soft); }
+  .req-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
+  .req-card-title { font-weight: 600; font-size: 15px; line-height: 1.3; }
+  .req-card-sum { font-weight: 700; font-size: 15px; white-space: nowrap; }
+  .req-card-sub { font-size: 13px; color: var(--muted); }
+  .req-card-meta {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    font-size: 12.5px; color: var(--muted); margin-top: 2px;
+  }
+  .req-card-due-late { color: var(--out); font-weight: 600; }
+  .req-card-id { margin-left: auto; color: var(--faint); }
+
+  /* Сводка: на телефоне только «ждут меня» и «просрочены» — остальное
+     видно по вкладкам. */
+  .req-kpis { gap: 8px; margin-bottom: 12px; }
+  .req-kpi { flex: 1 1 0; padding: 8px 12px; }
+  .req-kpi:nth-child(n + 3) { display: none; }
+  .req-kpi-num { font-size: 20px; }
+  .req-kpi-label { font-size: 11.5px; }
+  .req-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .req-tabs::-webkit-scrollbar { display: none; }
+  .req-tab { white-space: nowrap; }
+
+  /* Карточка заявки — на весь экран */
+  .modal.req-detail {
+    position: fixed; inset: 0; width: 100%; max-width: none;
+    height: 100dvh; max-height: none; border-radius: 0;
+    padding: calc(14px + env(safe-area-inset-top, 0px)) 16px 0;
+    overflow-y: auto; animation: none;
+  }
+  .req-head { flex-direction: row; flex-wrap: wrap; position: relative; padding-right: 40px; }
+  .req-head h2 { font-size: 18px; line-height: 1.3; }
+  .req-close {
+    display: flex; align-items: center; justify-content: center;
+    position: absolute; top: -4px; right: -6px; width: 40px; height: 40px;
+    border: none; background: none; font-size: 20px; color: var(--muted); cursor: pointer;
+  }
+  .req-grid { grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .req-grid .req-field:nth-child(n + 3) { grid-column: 1 / -1; }
+  .req-amount { font-size: 22px; }
+  .req-upload select, .req-upload input[type='file'] { width: 100%; }
+  .req-history { padding-bottom: 16px; }
+
+  .req-extra-mobile { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 14px; }
+
+  /* Панель решений прилипает к низу экрана */
+  .req-actions-has-main {
+    position: sticky; bottom: 0; z-index: 2; flex-wrap: nowrap;
+    margin: 0 -16px 14px; padding: 10px 16px calc(10px + env(safe-area-inset-bottom, 0px));
+    background: var(--surface); border-top: 1px solid var(--border);
+    box-shadow: 0 -6px 16px rgba(0, 0, 0, 0.06);
+  }
+  .req-actions-has-main .req-actions-spacer,
+  .req-actions-has-main .req-act-extra { display: none; }
+  .req-actions-has-main .btn { flex: 1 1 0; min-height: 46px; padding-left: 6px; padding-right: 6px; font-size: 14px; }
+  .req-actions-has-main .btn-primary { flex-grow: 1.6; }
+  .req-actions-has-main .lbl-long { display: none; }
+  .req-actions-has-main .lbl-short { display: inline; }
+}
+
+/* ---------- Проекты Blue Carbon: Гант и деньги ---------- */
+.pj-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pj-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pj-tile span { font-size: 12px; color: var(--muted); }
+.pj-tile b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.pj-tile em { font-style: normal; font-size: 12px; color: var(--faint); }
+.pj-tile-warn b { color: var(--warn); }
+.pj-tile-bad b { color: var(--out); }
+.pj-tools { display: flex; gap: 10px; align-items: center; justify-content: space-between; flex-wrap: wrap; margin-bottom: 8px; }
+.pj-filters { display: flex; gap: 6px; flex-wrap: wrap; }
+.pj-count { margin-left: 6px; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.pj-search { min-width: 220px; padding: 7px 10px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); }
+.pj-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 6px 0 10px; }
+.pj-legend span { display: inline-flex; align-items: center; gap: 6px; }
+.pj-dot { display: inline-block; width: 14px; height: 8px; border-radius: 2px; }
+.pj-gantt-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); }
+.pj-gantt { min-width: 1060px; }
+.pj-row { display: grid; grid-template-columns: 250px 1fr 330px; align-items: center; border-bottom: 1px solid var(--border); cursor: pointer; }
+.pj-row:hover { background: var(--surface-2); }
+.pj-row:last-child { border-bottom: 0; }
+.pj-head { cursor: default; position: sticky; top: 0; background: var(--surface); z-index: 2; font-size: 12px; color: var(--muted); }
+.pj-head:hover { background: var(--surface); }
+.pj-name { padding: 8px 12px; min-width: 0; border-right: 1px solid var(--border); position: sticky; left: 0; z-index: 3; background: var(--surface); align-self: stretch; display: flex; flex-direction: column; justify-content: center; }
+.pj-row:hover .pj-name { background: var(--surface-2); }
+.pj-head .pj-name { background: var(--surface); }
+.pj-title { font-weight: 600; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pj-sub { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 4px; font-size: 12px; }
+.pj-sub .badge { font-size: 10.5px; padding: 2px 8px; }
+.pj-track { position: relative; height: 52px; overflow: hidden; }
+.pj-head .pj-track { height: 30px; }
+.pj-month { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; padding-left: 6px; border-left: 1px solid var(--border); white-space: nowrap; }
+.pj-grid { position: absolute; top: 0; bottom: 0; border-left: 1px solid var(--border); }
+.pj-today { position: absolute; top: 0; bottom: 0; border-left: 2px solid var(--primary); z-index: 1; }
+.pj-bar { position: absolute; top: 18px; height: 16px; border-radius: 3px; }
+.pj-bar.pj-thin { top: 14px; height: 24px; width: 4px !important; min-width: 4px; border-radius: 1px; z-index: 1; }
+.pj-s-prepay { background: var(--planned-soft); border: 1px dashed var(--planned); }
+.pj-s-install { background: var(--ivory); border: 1px solid var(--brass); }
+.pj-s-ship { background: var(--text); }
+.pj-s-wait { background: var(--warn-soft); border: 1px solid var(--warn); }
+.pj-s-wait.pj-late { background: repeating-linear-gradient(135deg, var(--out-soft) 0 6px, #ffd2c0 6px 12px); border-color: var(--out); }
+.pj-s-pay { background: var(--in-soft); border: 1px solid var(--in); }
+.pj-mark-pay { position: absolute; top: 38px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--in); z-index: 1; }
+.pj-legend .pj-mark-pay { position: static; margin: 0; display: inline-block; }
+.pj-money { display: grid; grid-template-columns: 1fr 74px 1fr 52px; gap: 8px; padding: 8px 12px; font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; border-left: 1px solid var(--border); }
+.pj-money-head span { font-size: 12px; }
+.pj-paid { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
+.pj-paid b { font-weight: 600; line-height: 1; }
+.pj-paid-bar { display: block; width: 100%; height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
+.pj-paid-bar i { display: block; height: 100%; background: var(--in); }
+.pj-neg { color: var(--out); font-weight: 600; }
+.pj-pos { color: var(--in); }
+.pj-st-bad { background: var(--out-soft); color: var(--out); }
+.pj-st-warn { background: var(--warn-soft); color: var(--warn); }
+.pj-st-info { background: var(--ivory); color: var(--brass); }
+.pj-st-muted { background: var(--planned-soft); color: var(--planned); }
+.pj-st-ok { background: var(--in-soft); color: var(--in); }
+.pj-empty { padding: 16px; }
+.pj-note { margin-top: 10px; font-size: 12px; }
+.pj-card { width: 760px; position: relative; }
+.pj-close { position: absolute; top: 14px; right: 14px; border: 0; background: none; font-size: 18px; cursor: pointer; color: var(--muted); }
+.pj-card h2 { padding-right: 28px; }
+.pj-card-badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; font-size: 13px; }
+.pj-card-obj { font-size: 13px; margin: 4px 0 10px; }
+.pj-card-money { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0; }
+.pj-card-money div { background: var(--surface-2); border-radius: var(--r-sm); padding: 8px 10px; display: flex; flex-direction: column; }
+.pj-card-money span { font-size: 12px; color: var(--muted); }
+.pj-card-money b { font-size: 16px; font-variant-numeric: tabular-nums; }
+.pj-card-money em { font-style: normal; font-size: 12px; color: var(--faint); }
+.pj-card-h { font-size: 14px; margin: 14px 0 6px; }
+.pj-card-stages { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; font-size: 13px; }
+.pj-card-stages li { display: flex; align-items: center; gap: 8px; }
+.pj-card-events { max-height: 320px; overflow-y: auto; }
+.pj-card-events td, .pj-card-events th { font-size: 12.5px; }
+
+@media (max-width: 840px) {
+  .pj-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pj-tiles .pj-tile:last-child { grid-column: span 2; }
+  .pj-search { min-width: 0; width: 100%; }
+  .pj-row { grid-template-columns: 170px 1fr 300px; }
+  .pj-card-money { grid-template-columns: repeat(2, 1fr); }
+  .modal.pj-card { width: 100%; max-height: 100vh; border-radius: 0; }
+}

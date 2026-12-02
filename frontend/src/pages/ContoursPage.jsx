@@ -23,7 +23,7 @@ const KINDS = {
   sale: 'Реализация', return: 'Возврат',
   writeoff: 'Списание', purchase: 'Поступление',
   payment: 'Оплата', stock: 'Остаток', customer: 'Покупатель', taxref: 'Номер отгрузки', kkm: 'ККМ', kkmpay: 'Оплаты розницы', payparty: 'Контрагент оплаты', payop: 'Вид оплаты',
-  qr: 'QR-оплата', qrtax: 'QR-оплата', bank: 'Банк', bankfee: 'Комиссии банка', esf: 'ЭСФ', esfdup: 'Дубль ЭСФ', salary: 'Зарплата', accountable: 'Подотчёт', osh: 'Склад Ош', clientdup: 'Дубль точки', nogps: 'Точка без GPS',
+  qr: 'QR-оплата', qrtax: 'QR-оплата', bank: 'Банк', bankfee: 'Комиссии банка', esf: 'ЭСФ', esfdup: 'Дубль ЭСФ', salary: 'Зарплата', accountable: 'Подотчёт', tax: 'Налоги', osh: 'Склад Ош', clientdup: 'Дубль точки', nogps: 'Точка без GPS',
 }
 const FIRMS = { hygiene: 'Innowave Hygiene', innowave: 'Innowave', bluecarbon: 'Blue Carbon' }
 
@@ -168,13 +168,13 @@ function Journal({ version = 0 }) {
                   </td>
                   <td>{fdate(e.first_seen.slice(0, 10))}</td>
                   <td className="muted">{FIRMS[e.organization] || e.organization}</td>
-                  {['stock', 'customer', 'kkm', 'kkmpay', 'salary', 'accountable', 'clientdup', 'nogps'].includes(e.kind) ? (
+                  {['stock', 'customer', 'kkm', 'kkmpay', 'salary', 'accountable', 'tax', 'clientdup', 'nogps'].includes(e.kind) ? (
                     // Остаток и покупатель — не документ: товар или юрлицо,
                     // у которых штуки в налоговой не равны управленке.
                     <td>
-                      {KINDS[e.kind]}{['salary', 'accountable'].includes(e.kind) ? (e.side === 'upr' ? ' (управленка)' : ' (налоговая)') : ''} <span className="muted">· {e.number}</span>
+                      {KINDS[e.kind]}{['salary', 'accountable', 'tax'].includes(e.kind) ? (e.side === 'upr' ? ' (управленка)' : ' (налоговая)') : ''} <span className="muted">· {e.number}</span>
                       <div className="muted skipped-cols">
-                        {['customer', 'salary', 'accountable'].includes(e.kind) ? 'с' : ['kkm', 'kkmpay'].includes(e.kind) ? 'срок' : 'замечено'} {fdate(e.date)}
+                        {['customer', 'salary', 'accountable', 'tax'].includes(e.kind) ? 'с' : ['kkm', 'kkmpay'].includes(e.kind) ? 'срок' : 'замечено'} {fdate(e.date)}
                       </div>
                     </td>
                   ) : (

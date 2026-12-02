@@ -2391,13 +2391,13 @@ def scan_contour_events(db: Session) -> dict:
             # У остатка цифры меняются, а задача та же: товар не сошёлся.
             e.doc_number, e.qty = r["doc_number"], r["qty"]
             e.is_task = r["is_task"]
-            if r["kind"] in ("customer", "taxref", "kkm", "kkmpay", "payparty", "payop", "qr", "qrtax", "bank", "bankfee", "salary", "accountable", "osh", "clientdup", "nogps", "esf", "esfdup"):
+            if r["kind"] in ("customer", "taxref", "kkm", "kkmpay", "payparty", "payop", "qr", "qrtax", "bank", "bankfee", "salary", "accountable", "tax", "osh", "clientdup", "nogps", "esf", "esfdup"):
                 e.doc_date, e.party = r["doc_date"], r["party"]
-            if r["kind"] in ("kkmpay", "salary", "accountable", "osh", "clientdup", "bankfee", "esf", "esfdup"):
+            if r["kind"] in ("kkmpay", "salary", "accountable", "tax", "osh", "clientdup", "bankfee", "esf", "esfdup"):
                 e.amount = r["amount"]
 
     for key, e in existing.items():
-        if (extra is None and e.kind in ("stock", "payment", "kkmpay", "payparty", "payop", "qr", "qrtax", "bank", "bankfee", "salary", "accountable", "osh", "clientdup", "nogps")) or (
+        if (extra is None and e.kind in ("stock", "payment", "kkmpay", "payparty", "payop", "qr", "qrtax", "bank", "bankfee", "salary", "accountable", "tax", "osh", "clientdup", "nogps")) or (
                 customer_rows is None and e.kind in ("customer", "taxref", "kkm")) or (
                 esf_rows is None and e.kind in ("esf", "esfdup")):
             # Сверка остатков упала — её события не трогаем, иначе все они
