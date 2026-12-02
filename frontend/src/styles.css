@@ -3310,7 +3310,7 @@ th.num .th-sort { justify-content: flex-end; }
 }
 
 /* ---------- Проекты Blue Carbon: Гант и деньги ---------- */
-.pj-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+.pj-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
 .pj-tile { background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); padding: 12px 14px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .pj-tile span { font-size: 12px; color: var(--muted); }
 .pj-tile b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -3325,8 +3325,8 @@ th.num .th-sort { justify-content: flex-end; }
 .pj-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .pj-dot { display: inline-block; width: 14px; height: 8px; border-radius: 2px; }
 .pj-gantt-wrap { overflow-x: auto; background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-md); }
-.pj-gantt { min-width: 1060px; }
-.pj-row { display: grid; grid-template-columns: 250px 1fr 330px; align-items: center; border-bottom: 1px solid var(--border); cursor: pointer; }
+.pj-gantt { min-width: 1120px; }
+.pj-row { display: grid; grid-template-columns: 230px 1fr 220px 296px; align-items: center; border-bottom: 1px solid var(--border); cursor: pointer; }
 .pj-row:hover { background: var(--surface-2); }
 .pj-row:last-child { border-bottom: 0; }
 .pj-head { cursor: default; position: sticky; top: 0; background: var(--surface); z-index: 2; font-size: 12px; color: var(--muted); }
@@ -3352,7 +3352,7 @@ th.num .th-sort { justify-content: flex-end; }
 .pj-s-pay { background: var(--in-soft); border: 1px solid var(--in); }
 .pj-mark-pay { position: absolute; top: 38px; width: 8px; height: 8px; margin-left: -4px; border-radius: 50%; background: var(--in); z-index: 1; }
 .pj-legend .pj-mark-pay { position: static; margin: 0; display: inline-block; }
-.pj-money { display: grid; grid-template-columns: 1fr 74px 1fr 52px; gap: 8px; padding: 8px 12px; font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; border-left: 1px solid var(--border); }
+.pj-money { display: grid; grid-template-columns: 1fr 58px 1fr 48px; gap: 8px; padding: 8px 12px; font-size: 12.5px; font-variant-numeric: tabular-nums; text-align: right; border-left: 1px solid var(--border); }
 .pj-money-head span { font-size: 12px; }
 .pj-paid { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .pj-paid b { font-weight: 600; line-height: 1; }
@@ -3387,7 +3387,35 @@ th.num .th-sort { justify-content: flex-end; }
   .pj-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pj-tiles .pj-tile:last-child { grid-column: span 2; }
   .pj-search { min-width: 0; width: 100%; }
-  .pj-row { grid-template-columns: 170px 1fr 300px; }
+  .pj-row { grid-template-columns: 170px 1fr 200px 300px; }
   .pj-card-money { grid-template-columns: repeat(2, 1fr); }
   .modal.pj-card { width: 100%; max-height: 100vh; border-radius: 0; }
+}
+
+.pj-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 10px; border-left: 1px solid var(--border); font-size: 12px; align-self: stretch; align-items: center; }
+.pj-stats-head span { font-size: 12px; color: var(--muted); }
+.pj-stat { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.pj-stat b { font-weight: 600; font-size: 12px; line-height: 1.25; white-space: nowrap; }
+.pj-stat span { font-size: 11.5px; color: var(--faint); font-variant-numeric: tabular-nums; }
+.pj-ok { color: var(--in); }
+.pj-warn { color: var(--warn); }
+.pj-ask { color: var(--out); }
+.pj-mark-inst { position: absolute; top: 14px; margin-left: -9px; width: 18px; height: 18px; border-radius: 50%; background: var(--in); color: #fff; font-size: 11px; display: flex; align-items: center; justify-content: center; z-index: 2; }
+.pj-card-status { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.pj-card-status > div { background: var(--surface-2); border-radius: var(--r-sm); padding: 8px 10px; display: flex; flex-direction: column; gap: 4px; }
+.pj-card-status > div > span { font-size: 12px; color: var(--muted); }
+.pj-card-status .pj-stat b { font-size: 14px; }
+.pj-card-note { font-size: 13px; margin: 8px 0 0; }
+.pj-mark { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; padding: 10px; border: 1px dashed var(--border-strong); border-radius: var(--r-sm); align-items: end; }
+.modal .pj-mark label { display: flex; flex-direction: column; align-items: stretch; gap: 6px; font-size: 13px; margin: 0; }
+.modal .pj-mark label > span { font-size: 12px; color: var(--muted); font-weight: 400; }
+.modal .pj-mark select, .modal .pj-mark input { width: 100%; margin: 0; padding: 6px 8px; border: 1px solid var(--border-strong); border-radius: var(--r-sm); background: var(--surface); font: inherit; box-sizing: border-box; }
+.modal .pj-mark input:disabled { opacity: 0.45; }
+.pj-mark-note { grid-column: 1 / -1; }
+.pj-s-installed { background: var(--in); border-radius: 50%; width: 10px; height: 10px; }
+.pj-mark .btn { grid-column: 1 / -1; justify-self: start; }
+@media (max-width: 840px) {
+  .pj-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pj-tiles .pj-tile:last-child { grid-column: auto; }
+  .pj-mark, .pj-card-status { grid-template-columns: 1fr; }
 }
