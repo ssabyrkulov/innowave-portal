@@ -293,6 +293,8 @@ export const api = {
     request(`/purchases/stock-moves?product=${encodeURIComponent(product)}`
       + `&days=${days || 30}`),
   stockSources: () => request('/balances/stock-sources'),
+  // Проекты Blue Carbon: этапы объектов и деньги по журналу проводок.
+  bcProjects: () => request('/projects/bluecarbon'),
   // Остаток по каждому складу: наш расчёт против снапшота 1С.
   stockByWarehouse: () => request('/stock-transfers/by-warehouse'),
   // Полная себестоимость импорта: инвойс + таможня из ГТД + доп. расходы.

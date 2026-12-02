@@ -93,6 +93,7 @@ const SECONDARY = [
   { to: '/operations', icon: '🗂', label: 'Операции' },
   { to: '/agents', icon: '🧑‍💼', label: 'Агенты' },
   { to: '/stock', icon: '📦', label: 'Остатки' },
+  { to: '/projects', icon: '🏗', label: 'Проекты BC' },
   { to: '/budget', icon: '📈', label: 'БДДС', editOnly: true },
   { to: '/salesdoc', icon: '⚖️', label: 'Сверка SD', editOnly: true },
   { to: '/id-match', icon: '🔗', label: 'Сверка по ID', editOnly: true },

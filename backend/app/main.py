@@ -34,6 +34,7 @@ from .routers import (
     payments,
     payroll,
     problem_docs,
+    projects,
     products,
     receipts,
     returns,
@@ -724,6 +725,7 @@ app.include_router(advances.router)
 app.include_router(payroll.router)
 app.include_router(ledger.router)
 app.include_router(taskbot.router)
+app.include_router(projects.router)
 
 # --- Frontend (single-service deploy) -------------------------------------
 # When the built React app is present in backend/static (created by the
