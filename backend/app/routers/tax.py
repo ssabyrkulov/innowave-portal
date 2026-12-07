@@ -371,18 +371,18 @@ def import_tax_workbook(db: Session, content: bytes, filename: str,
 
 
 @router.post("/import")
-async def tax_import(
+def tax_import(
     db: Session = Depends(get_db),
     user: models.User = Depends(can_edit),
     file: UploadFile = File(...),
     org: str = Form(default="hygiene"),
 ):
-    content = await file.read()
+    content = file.file.read()
     return import_tax_workbook(db, content, file.filename or "", user.id, org)
 
 
 @router.post("/qr-import")
-async def qr_import(
+def qr_import(
     db: Session = Depends(get_db),
     user: models.User = Depends(can_edit),
     file: UploadFile = File(...),
@@ -392,7 +392,7 @@ async def qr_import(
     шапки отчёта."""
     from ..services import qr_report
 
-    content = await file.read()
+    content = file.file.read()
     try:
         return qr_report.import_report(db, content, file.filename or "", user.id)
     except ValueError as err:
@@ -400,7 +400,7 @@ async def qr_import(
 
 
 @router.post("/bank-import")
-async def bank_import(
+def bank_import(
     db: Session = Depends(get_db),
     user: models.User = Depends(can_edit),
     file: UploadFile = File(...),
@@ -409,7 +409,7 @@ async def bank_import(
     налоговой, становятся задачами. Фирма — по шапке выписки."""
     from ..services import bank_statement
 
-    content = await file.read()
+    content = file.file.read()
     try:
         return bank_statement.import_statement(db, content, file.filename or "", user.id)
     except ValueError as err:

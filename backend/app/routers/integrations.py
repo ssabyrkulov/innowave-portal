@@ -5,9 +5,11 @@
 колонок, дубли отсекает построчная дедупликация импортёров.
 """
 
+import gc
 import hashlib
 import io
 import re
+import threading
 from datetime import datetime, timedelta
 import secrets
 import traceback
@@ -475,8 +477,14 @@ def _scan_contours(db, force: bool = False) -> dict | None:
         return None
 
 
+# Автоприём шлёт файлы пачкой, и вручную загрузка может совпасть с ним. Разбор
+# журнала держит в памяти порцию проводок и сессию базы; два таких разбора
+# одновременно на 512 МБ — лишний риск. Файлы ложатся по одному.
+_import_lock = threading.Lock()
+
+
 @router.post("/inbox")
-async def inbox(
+def inbox(
     file: UploadFile,
     db: Session = Depends(get_db),
     authorization: str | None = Header(default=None),
@@ -487,7 +495,21 @@ async def inbox(
     _require_token(authorization)
 
     org = models.normalize_org(org)
-    content = await file.read()
+    # Обработчик синхронный, и это важно. Раньше он был async, а весь разбор
+    # (openpyxl, тысячи вставок в базу) шёл прямо в цикле событий: пока
+    # грузился журнал, сервер не отвечал никому — ни людям, ни проверке
+    # здоровья Render, — и пользователи ловили 502. Синхронный обработчик
+    # FastAPI запускает в пуле потоков, и остальные запросы обслуживаются.
+    content = file.file.read()
+    with _import_lock:
+        try:
+            return _inbox(db, content, file, fname, org, ledger)
+        finally:
+            gc.collect()
+
+
+def _inbox(db, content, file, fname, org, ledger):
+    """Разбор одного файла автоприёма (под _import_lock)."""
     # Имя из поля формы (fname) — приходит корректным UTF-8, в отличие от
     # имени в заголовке multipart, где кириллица портится. Заголовок —
     # запасной вариант с попыткой восстановления.

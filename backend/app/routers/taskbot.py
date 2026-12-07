@@ -8,6 +8,7 @@ import hmac
 from datetime import date
 
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
+from starlette.concurrency import run_in_threadpool
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
@@ -210,7 +211,8 @@ async def webhook(request: Request, db: Session = Depends(get_db),
         raise HTTPException(status_code=403, detail="forbidden")
     try:
         upd = await request.json()
-        taskbot.handle_update(db, upd)
+        # Обработка ходит в базу синхронно — уводим её из цикла событий.
+        await run_in_threadpool(taskbot.handle_update, db, upd)
     except Exception as err:  # noqa: BLE001 — Telegram повторяет при ошибке
         db.rollback()
         print(f"[taskbot] вебхук: {err}", flush=True)
