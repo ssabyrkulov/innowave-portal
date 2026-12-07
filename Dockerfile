@@ -25,4 +25,8 @@ COPY --from=frontend /fe/dist ./static
 EXPOSE 8000
 
 # Render (and most PaaS) inject the port via $PORT; fall back to 8000 locally.
-CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000}"]
+# --timeout-keep-alive 75: by default uvicorn closes an idle keep-alive
+# connection after 5 s, while Render's proxy keeps reusing it longer. A request
+# that lands on a connection the app has just closed comes back as a sporadic
+# 502 Bad Gateway. Holding connections longer than the proxy does removes that.
+CMD ["sh", "-c", "uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8000} --timeout-keep-alive 75"]

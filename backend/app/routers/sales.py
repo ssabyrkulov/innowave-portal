@@ -139,7 +139,7 @@ def _legacy_row_hash(d: dict, org: str = models.DEFAULT_ORG) -> str:
 
 
 @router.post("/import")
-async def import_sales(
+def import_sales(
     file: UploadFile,
     replace_period: bool = Form(default=False),
     org: str = Form(default=models.DEFAULT_ORG),
@@ -151,7 +151,7 @@ async def import_sales(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Ожидается файл Excel (.xlsx)",
         )
-    content = await file.read()
+    content = file.file.read()  # синхронно: разбор не держит цикл событий
     return import_sales_workbook(
         db, content, file.filename, current.id, replace_period, org
     )

@@ -905,7 +905,7 @@ def cancel_request(
 # ---------- вложения ----------
 
 @router.post("/{request_id}/files", response_model=RequestDetail)
-async def upload_file(
+def upload_file(
     request_id: int,
     file: UploadFile = File(...),
     kind: str = Query(default="basis"),
@@ -916,7 +916,7 @@ async def upload_file(
     _forbid(_can(req, user, db)["upload"], "К этой заявке уже нельзя добавить файл")
     if kind not in ("basis", "payment"):
         raise HTTPException(status_code=422, detail="kind: basis или payment")
-    data = await file.read()
+    data = file.file.read()
     if not data:
         raise HTTPException(status_code=422, detail="Пустой файл")
     if len(data) > MAX_FILE_BYTES:

@@ -96,7 +96,7 @@ def _normalize(name: str) -> str:
 
 
 @router.post("/import")
-async def import_receipts(
+def import_receipts(
     file: UploadFile,
     replace_period: bool = Form(default=False),
     org: str = Form(default=models.DEFAULT_ORG),
@@ -105,7 +105,7 @@ async def import_receipts(
 ):
     if not file.filename or not file.filename.lower().endswith((".xlsx", ".xlsm")):
         raise HTTPException(status_code=400, detail="Ожидается файл Excel (.xlsx)")
-    content = await file.read()
+    content = file.file.read()  # синхронно: разбор не держит цикл событий
     return import_receipts_workbook(
         db, content, file.filename, current.id, replace_period, org=org
     )
