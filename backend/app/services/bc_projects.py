@@ -29,7 +29,9 @@ CUSTOMER_ACCOUNTS = ("1410", "3210")
 # покупателю — тоже возврат).
 REVENUE_PREFIX = "61"
 OBJECT_COST_ACCOUNT = "7400.1"
-GOODS_COST_PREFIX = "72"
+# Себестоимость реализации: 72xx — товар, 71xx — материалы монтажа
+# (кабели, крепления), которые списываются со склада той же реализацией.
+GOODS_COST_PREFIXES = ("71", "72")
 GOODS_PREFIXES = ("161", "162", "163", "164")
 MONEY_PREFIXES = ("11", "12")
 # Отгрузили и ждём оплату дольше месяца — это уже просрочка, а не «ещё
@@ -52,10 +54,30 @@ STOP_WORDS = {
 }
 
 
+# Кыргызские буквы в 1С пишут по-разному: «Миң-Булак» и «Мин Булак».
+_KG = str.maketrans({"ё": "е", "ң": "н", "ө": "о", "ү": "у"})
+# Общее слово короче этого — не основание связать объект с покупателем.
+MIN_STEM = 4
+
+
 def _tokens(name: str | None) -> set[str]:
-    s = (name or "").lower().replace("ё", "е")
+    s = (name or "").lower().translate(_KG)
     s = re.sub(r"[\(\)\.,/\-]", " ", s)
     return {w for w in s.split() if len(w) >= 3 and w not in STOP_WORDS}
+
+
+def _overlap(a: set[str], b: set[str]) -> int:
+    """Сила совпадения названий: сумма длин общих слов. Слово совпадает и
+    по основе — «Булак» в объекте и «Булакского» у айыл окмоту."""
+    score = 0
+    for x in a:
+        best = 0
+        for y in b:
+            short, long_ = (x, y) if len(x) <= len(y) else (y, x)
+            if x == y or (len(short) >= MIN_STEM + 1 and long_.startswith(short)):
+                best = max(best, len(short))
+        score += best
+    return score
 
 
 def _no_contract(name: str | None) -> bool:
@@ -144,7 +166,7 @@ def build_projects(db: Session, today: date) -> dict:
             p = proj(ds)
             p["paid"] -= a
             p["events"].append({"date": d, "kind": "refund", "amount": -a, "doc": doc})
-        if (da or "").startswith(GOODS_COST_PREFIX) and (ka or "").startswith(GOODS_PREFIXES):
+        if (da or "").startswith(GOODS_COST_PREFIXES) and (ka or "").startswith(GOODS_PREFIXES):
             doc_cost[guid or doc] += a
         # 7400.1: первое субконто — статья («Установка монтажа»), второе —
         # объект («Ала тоо, Салымбаев Р. З.»). Без объекта расход идёт в
@@ -164,9 +186,8 @@ def build_projects(db: Session, today: date) -> dict:
         ot = _tokens(obj)
         # Общее место («Баткен») бывает у двух покупателей, фамилия — у
         # одного: побеждает покупатель с самым длинным совпадением.
-        scored = sorted(((sum(len(w) for w in ot & t), n)
-                         for n, t in client_tokens.items() if ot & t),
-                        reverse=True)
+        scored = sorted(((sc, n) for n, t in client_tokens.items()
+                         if (sc := _overlap(ot, t))), reverse=True)
         unique = (obj != NO_OBJECT and scored
                   and (len(scored) == 1 or scored[0][0] > scored[1][0]))
         target = proj(scored[0][1] if unique else obj)
