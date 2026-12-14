@@ -389,6 +389,9 @@ class LedgerEntry(Base):
     # Второе субконто — у товарных счетов это склад.
     debit_sub2: Mapped[str | None] = mapped_column(String, nullable=True)
     credit_sub2: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Третье субконто — например, договор покупателя у затрат по объектам.
+    debit_sub3: Mapped[str | None] = mapped_column(String, nullable=True)
+    credit_sub3: Mapped[str | None] = mapped_column(String, nullable=True)
     # Количество — по ним считаются остатки товаров в штуках.
     debit_qty: Mapped[float | None] = mapped_column(Numeric(16, 3), nullable=True)
     credit_qty: Mapped[float | None] = mapped_column(Numeric(16, 3), nullable=True)

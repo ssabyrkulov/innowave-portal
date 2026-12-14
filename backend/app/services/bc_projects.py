@@ -6,11 +6,14 @@ Blue Carbon продаёт не коробки, а объекты: панели,
 проводок управленки, только вперемешку. Здесь журнал собирается обратно в
 объекты: этапы с датами для диаграммы Ганта и деньги рядом.
 
-Проект — покупатель (счета 1410/3210). Расходы монтажа ведутся в 1С
-отдельно, по объектам (субконто счёта 7400.1: «Ала тоо, Салымбаев Р. З.»), и
-к покупателю привязываются по общему слову — фамилии или месту. Объект, у
-которого покупателя не нашлось, — отдельная строка: монтаж без продажи тоже
-нужно видеть.
+Проект — покупатель (счета 1410/3210). Расходы монтажа ведутся на 7400.1.
+Связь расхода с покупателем — через договор: если в субконто расхода стоит
+договор покупателя (тот же, что во втором субконто его 1410/3210), расход
+относится к этому покупателю точно, без догадок. Так же точно — если в
+субконто стоит сам покупатель. Старые расходы, где вместо договора объект
+записан словами («Ала тоо, Салымбаев Р. З.»), привязываются по общему слову —
+фамилии или месту. Объект, у которого покупателя не нашлось, — отдельная
+строка: монтаж без продажи тоже нужно видеть.
 """
 
 import re
@@ -45,6 +48,9 @@ INSTALL_FRESH_DAYS = 14
 TAIL_SHARE = 0.01
 TAIL_MAX = 5000.0
 NO_OBJECT = "Расходы монтажа без объекта"
+# «Основной договор» есть почти у каждого контрагента — по нему объект не
+# отличить, поэтому для связи расхода с покупателем он не годится.
+GENERIC_CONTRACT = "основной договор"
 # Слова, которые есть в названиях многих объектов и покупателей и ничего не
 # говорят о том, чей это объект.
 STOP_WORDS = {
@@ -120,7 +126,8 @@ def build_projects(db: Session, today: date) -> dict:
     E = models.LedgerEntry
     rows = base_scope(db.query(
         E.date, E.doc, E.doc_guid, E.debit_account, E.debit_sub,
-        E.debit_sub2, E.credit_account, E.credit_sub, E.amount, E.content)
+        E.debit_sub2, E.debit_sub3, E.credit_account, E.credit_sub,
+        E.credit_sub2, E.amount, E.content)
         .filter(E.organization == ORG), "upr").all()
     if not rows:
         return {"available": False, "projects": [], "summary": {}}
@@ -140,12 +147,20 @@ def build_projects(db: Session, today: date) -> dict:
     sale_client: dict[str, str] = {}   # документ → покупатель
     doc_cost: dict[str, float] = defaultdict(float)
     objects: dict[str, list] = defaultdict(list)  # объект → [(дата, сумма, документ, содержание)]
+    # Договор → его покупатели (по 1410/3210). Договор с одним владельцем —
+    # точный ключ объекта.
+    contract_owners: dict[str, set] = defaultdict(set)
+    cost_rows: list = []   # строки 7400.1: (дата, сумма, документ, [субконто], содержание)
 
-    for d, doc, guid, da, ds, ds2, ka, ks, amount, content in rows:
+    for d, doc, guid, da, ds, ds2, ds3, ka, ks, ks2, amount, content in rows:
         a = float(amount or 0)
         if not a or (doc or "").startswith("Закрытие месяца"):
             continue
         ds, ks = (ds or "").strip(), (ks or "").strip()
+        for acc, who, contract in ((da, ds, ds2), (ka, ks, ks2)):
+            contract = (contract or "").strip()
+            if acc in CUSTOMER_ACCOUNTS and who and contract:
+                contract_owners[contract].add(who)
         # Зачёт аванса того же покупателя внутри 1410/3210 — не событие.
         if da in CUSTOMER_ACCOUNTS and ka in CUSTOMER_ACCOUNTS and ds == ks:
             continue
@@ -168,19 +183,47 @@ def build_projects(db: Session, today: date) -> dict:
             p["events"].append({"date": d, "kind": "refund", "amount": -a, "doc": doc})
         if (da or "").startswith(GOODS_COST_PREFIXES) and (ka or "").startswith(GOODS_PREFIXES):
             doc_cost[guid or doc] += a
-        # 7400.1: первое субконто — статья («Установка монтажа»), второе —
-        # объект («Ала тоо, Салымбаев Р. З.»). Без объекта расход идёт в
-        # общую строку «Расходы монтажа без объекта».
+        # Расходы объектов (7400.1) копятся здесь, а к покупателю
+        # привязываются ниже, когда известны все договоры.
         if da == OBJECT_COST_ACCOUNT:
-            obj = (ds2 or "").strip() or NO_OBJECT
-            objects[obj].append((d, a, doc, ds or content))
+            subs = [x.strip() for x in (ds, ds2, ds3) if x and x.strip()]
+            cost_rows.append((d, a, doc, subs, ds, (ds2 or "").strip(), content))
 
     for key, cost in doc_cost.items():
         client = sale_client.get(key)
         if client:
             projects[client]["goods_cost"] += cost
 
-    # Объекты монтажа — к покупателю по общему слову названия.
+    # Договор покупателя в субконто расхода — точная связь. Иначе — сам
+    # покупатель в субконто. Иначе — объект словами (второе субконто),
+    # который ниже ищет покупателя по общему слову.
+    exact = {c: next(iter(o)) for c, o in contract_owners.items()
+             if len(o) == 1 and not c.lower().startswith(GENERIC_CONTRACT)}
+    customers = {n for o in contract_owners.values() for n in o}
+    for d, a, doc, subs, article, obj, content in cost_rows:
+        contract = next((x for x in subs if x in exact), None)
+        client = exact[contract] if contract else next(
+            (x for x in subs if x in customers), None)
+        if client:
+            label = contract or client
+            rest = [x for x in subs if x not in (contract, client)]
+            p = proj(client)
+            if label not in p["objects"]:
+                p["objects"].append(label)
+            p["object_cost"] += a
+            p["events"].append({"date": d, "kind": "cost", "amount": a, "doc": doc,
+                                "note": (rest[0] if rest else content) or label})
+            continue
+        # Старая запись: первое субконто — статья («Установка монтажа»),
+        # второе — объект словами («Ала тоо, Салымбаев Р. З.»). Без объекта
+        # расход идёт в общую строку «Расходы монтажа без объекта».
+        # «Основной договор» вместо объекта — тоже без объекта: по нему не
+        # понять, чей это расход.
+        if not obj or obj.lower().startswith(GENERIC_CONTRACT):
+            obj = NO_OBJECT
+        objects[obj].append((d, a, doc, article or content))
+
+    # Объекты словами — к покупателю по общему слову названия.
     client_tokens = {name: _tokens(name) for name in projects}
     for obj, items in objects.items():
         ot = _tokens(obj)
