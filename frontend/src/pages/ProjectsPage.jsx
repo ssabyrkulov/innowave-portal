@@ -12,6 +12,7 @@ const STATUS = {
   waiting: { label: 'Ждём оплату', cls: 'pj-st-warn' },
   prepaid: { label: 'Аванс', cls: 'pj-st-info' },
   install: { label: 'Монтаж без продажи', cls: 'pj-st-info' },
+  nocontract: { label: 'Расход без договора', cls: 'pj-st-bad' },
   tail: { label: 'Хвост оплаты', cls: 'pj-st-muted' },
   closed: { label: 'Закрыт', cls: 'pj-st-ok' },
 }
@@ -20,6 +21,7 @@ const FILTERS = [
   { key: 'all', label: 'Все' },
   { key: 'bad', label: 'Просрочено', test: (p) => ['overdue', 'nopay'].includes(p.status) },
   { key: 'waiting', label: 'Ждём оплату', test: (p) => p.status === 'waiting' },
+  { key: 'nocontract', label: 'Без договора', test: (p) => p.status === 'nocontract' },
   { key: 'notdelivered', label: 'Не поставлено', test: (p) => p.delivery.state === 'waiting' },
   { key: 'install', label: 'Монтаж не подтверждён',
     test: (p) => p.delivery.state === 'done' && ['likely', 'unknown', 'progress'].includes(p.install.state) },

@@ -6,17 +6,14 @@ Blue Carbon продаёт не коробки, а объекты: панели,
 проводок управленки, только вперемешку. Здесь журнал собирается обратно в
 объекты: этапы с датами для диаграммы Ганта и деньги рядом.
 
-Проект — покупатель (счета 1410/3210). Расходы монтажа ведутся на 7400.1.
-Связь расхода с покупателем — через договор: если в субконто расхода стоит
-договор покупателя (тот же, что во втором субконто его 1410/3210), расход
-относится к этому покупателю точно, без догадок. Так же точно — если в
-субконто стоит сам покупатель. Старые расходы, где вместо договора объект
-записан словами («Ала тоо, Салымбаев Р. З.»), привязываются по общему слову —
-фамилии или месту. Объект, у которого покупателя не нашлось, — отдельная
-строка: монтаж без продажи тоже нужно видеть.
+Проект — покупатель (счета 1410/3210). Расходы монтажа ведутся на 7400.1, и
+к покупателю их привязывает только договор: в субконто расхода стоит договор
+покупателя — тот же, что во втором субконто его 1410/3210. Названия объектов
+не сравниваются и ничего не угадывается. Расход без договора покупателя —
+отдельная строка «Расход без договора»: её видно сразу, и бухгалтерия
+проставляет договор.
 """
 
-import re
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -51,41 +48,6 @@ NO_OBJECT = "Расходы монтажа без объекта"
 # «Основной договор» есть почти у каждого контрагента — по нему объект не
 # отличить, поэтому для связи расхода с покупателем он не годится.
 GENERIC_CONTRACT = "основной договор"
-# Слова, которые есть в названиях многих объектов и покупателей и ничего не
-# говорят о том, чей это объект.
-STOP_WORDS = {
-    "объект", "без", "дог", "договора", "договор", "ч/з", "через", "ип",
-    "осоо", "оао", "айыл", "окмоту", "окмот", "айылного", "аймака", "г",
-    "установки", "сотрудник", "основной", "уулу", "кызы",
-}
-
-
-# Кыргызские буквы в 1С пишут по-разному: «Миң-Булак» и «Мин Булак».
-_KG = str.maketrans({"ё": "е", "ң": "н", "ө": "о", "ү": "у"})
-# Общее слово короче этого — не основание связать объект с покупателем.
-MIN_STEM = 4
-
-
-def _tokens(name: str | None) -> set[str]:
-    s = (name or "").lower().translate(_KG)
-    s = re.sub(r"[\(\)\.,/\-]", " ", s)
-    return {w for w in s.split() if len(w) >= 3 and w not in STOP_WORDS}
-
-
-def _overlap(a: set[str], b: set[str]) -> int:
-    """Сила совпадения названий: сумма длин общих слов. Слово совпадает и
-    по основе — «Булак» в объекте и «Булакского» у айыл окмоту."""
-    score = 0
-    for x in a:
-        best = 0
-        for y in b:
-            short, long_ = (x, y) if len(x) <= len(y) else (y, x)
-            if x == y or (len(short) >= MIN_STEM + 1 and long_.startswith(short)):
-                best = max(best, len(short))
-        score += best
-    return score
-
-
 def _no_contract(name: str | None) -> bool:
     return "без дог" in (name or "").lower()
 
@@ -194,9 +156,9 @@ def build_projects(db: Session, today: date) -> dict:
         if client:
             projects[client]["goods_cost"] += cost
 
-    # Договор покупателя в субконто расхода — точная связь. Иначе — сам
-    # покупатель в субконто. Иначе — объект словами (второе субконто),
-    # который ниже ищет покупателя по общему слову.
+    # Договор покупателя в субконто расхода — точная связь. Так же точно —
+    # если в субконто стоит сам покупатель. Иначе расход остаётся без
+    # покупателя: отдельной строкой по объекту, записанному словами.
     exact = {c: next(iter(o)) for c, o in contract_owners.items()
              if len(o) == 1 and not c.lower().startswith(GENERIC_CONTRACT)}
     customers = {n for o in contract_owners.values() for n in o}
@@ -214,28 +176,20 @@ def build_projects(db: Session, today: date) -> dict:
             p["events"].append({"date": d, "kind": "cost", "amount": a, "doc": doc,
                                 "note": (rest[0] if rest else content) or label})
             continue
-        # Старая запись: первое субконто — статья («Установка монтажа»),
-        # второе — объект словами («Ала тоо, Салымбаев Р. З.»). Без объекта
-        # расход идёт в общую строку «Расходы монтажа без объекта».
+        # Договора нет: первое субконто — статья («Установка монтажа»),
+        # второе — объект словами, если он записан. Без объекта расход идёт
+        # в общую строку «Расходы монтажа без объекта».
         # «Основной договор» вместо объекта — тоже без объекта: по нему не
         # понять, чей это расход.
         if not obj or obj.lower().startswith(GENERIC_CONTRACT):
             obj = NO_OBJECT
         objects[obj].append((d, a, doc, article or content))
 
-    # Объекты словами — к покупателю по общему слову названия.
-    client_tokens = {name: _tokens(name) for name in projects}
+    # Расходы без договора — каждый объект отдельной строкой.
     for obj, items in objects.items():
-        ot = _tokens(obj)
-        # Общее место («Баткен») бывает у двух покупателей, фамилия — у
-        # одного: побеждает покупатель с самым длинным совпадением.
-        scored = sorted(((sc, n) for n, t in client_tokens.items()
-                         if (sc := _overlap(ot, t))), reverse=True)
-        unique = (obj != NO_OBJECT and scored
-                  and (len(scored) == 1 or scored[0][0] > scored[1][0]))
-        target = proj(scored[0][1] if unique else obj)
-        if not unique:
-            target["client"] = None
+        target = proj(obj)
+        target["client"] = None
+        target["unlinked"] = True
         target["objects"].append(obj)
         for d, a, doc, content in items:
             target["object_cost"] += a
@@ -303,7 +257,9 @@ def build_projects(db: Session, today: date) -> dict:
                                "start": last_sale, "end": paid_off, "open": False})
 
         days_wait = (today - last_sale).days if (sales and debt > 1) else 0
-        if not sales and paid > 1:
+        if p.get("unlinked"):
+            status = "nocontract"
+        elif not sales and paid > 1:
             status = "prepaid"
         elif not sales:
             status = "install"
@@ -358,8 +314,9 @@ def build_projects(db: Session, today: date) -> dict:
                         "amount": round(e["amount"], 2)} for e in ev],
         })
 
-    rank = {"overdue": 0, "nopay": 0, "waiting": 1, "prepaid": 2,
-            "install": 3, "tail": 4, "closed": 5}
+    # Расход без договора — наверху: его надо исправить в 1С.
+    rank = {"nocontract": 0, "overdue": 0, "nopay": 0, "waiting": 1,
+            "prepaid": 2, "install": 3, "tail": 4, "closed": 5}
     out.sort(key=lambda x: (rank[x["status"]], -abs(x["debt"]), x["name"]))
     debt_rows = [x for x in out if x["debt"] > 1]
     summary = {
@@ -372,7 +329,12 @@ def build_projects(db: Session, today: date) -> dict:
                              if x["status"] in ("overdue", "nopay")), 2),
         "advances": round(sum(-x["debt"] for x in out if x["debt"] < -1), 2),
         "no_contract": sum(1 for x in out if x["no_contract"]),
-        "margin": round(sum(x["margin"] for x in out if x["sold"] > 0), 2),
+        # Расходы без договора тоже уменьшают маржу: они где-то были.
+        "margin": round(sum(x["margin"] for x in out
+                            if x["sold"] > 0 or x["status"] == "nocontract"), 2),
+        "unlinked": sum(1 for x in out if x["status"] == "nocontract"),
+        "unlinked_cost": round(sum(-x["margin"] for x in out
+                                   if x["status"] == "nocontract"), 2),
         "delivered": sum(1 for x in out if x["delivery"]["state"] == "done"),
         "not_delivered": sum(1 for x in out if x["delivery"]["state"] == "waiting"),
         "installed": sum(1 for x in out if x["install"]["state"] == "done"),
