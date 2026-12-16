@@ -557,6 +557,22 @@ select:disabled {
   align-self: center;
 }
 
+.summary-actions {
+  margin-left: auto;
+  align-self: center;
+  display: flex;
+  gap: 8px;
+}
+
+.notice {
+  background: #eef7f0;
+  color: #1f6b3a;
+  border: 1px solid #c4e3cd;
+  padding: 10px 13px;
+  border-radius: 10px;
+  font-size: 13px;
+}
+
 /* ---------- Календарь ---------- */
 .calendar-header {
   display: flex;
@@ -1971,6 +1987,12 @@ tbody tr:hover {
     font-size: 17px;
   }
 
+  .summary-actions {
+    width: 100%;
+  }
+  .summary-actions .btn {
+    flex: 1;
+  }
   .summary-add {
     width: 100%;
     margin-left: 0;
