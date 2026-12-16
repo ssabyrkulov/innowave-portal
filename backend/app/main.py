@@ -32,6 +32,7 @@ from .routers import (
     manual_entries,
     operations,
     payments,
+    treasury,
     payroll,
     problem_docs,
     projects,
@@ -587,7 +588,7 @@ async def guard_db(request: Request, call_next):
     path = request.url.path
     is_api = path.startswith("/api/") or any(
         path.startswith(f"/{p}/") or path == f"/{p}"
-        for p in ("auth", "users", "payments", "sales", "checks", "receipts",
+        for p in ("auth", "users", "payments", "treasury", "sales", "checks", "receipts",
                   "agents", "dashboard", "integrations", "returns", "balances",
                   "expenses", "budget", "operations", "salesdoc")
     )
@@ -698,6 +699,7 @@ def health():
 app.include_router(auth.router)
 app.include_router(users.router)
 app.include_router(payments.router)
+app.include_router(treasury.router)
 app.include_router(approvals.router)
 app.include_router(sales.router)
 app.include_router(checks.router)

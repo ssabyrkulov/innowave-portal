@@ -10,9 +10,10 @@ const EMPTY = {
   counterparty: '',
   category: '',
   note: '',
+  account_id: '',
 }
 
-export default function PaymentModal({ initial, onClose, onSave }) {
+export default function PaymentModal({ initial, accounts = [], onClose, onSave }) {
   const [form, setForm] = useState({ ...EMPTY, ...sanitize(initial) })
   const [error, setError] = useState(null)
   const [saving, setSaving] = useState(false)
@@ -38,6 +39,7 @@ export default function PaymentModal({ initial, onClose, onSave }) {
         counterparty: form.counterparty || null,
         category: form.category || null,
         note: form.note || null,
+        account_id: form.account_id ? Number(form.account_id) : null,
       })
       onClose()
     } catch (err) {
@@ -49,7 +51,11 @@ export default function PaymentModal({ initial, onClose, onSave }) {
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()}>
-        <h2>{isEdit ? 'Редактировать платёж' : 'Новый платёж'}</h2>
+        <h2>
+          {isEdit
+            ? initial?.transfer_id ? 'Перевод между счетами' : 'Редактировать платёж'
+            : form.direction === 'incoming' ? 'Новый приход' : 'Новый расход'}
+        </h2>
         <form onSubmit={submit}>
           <label>
             Название
@@ -120,6 +126,20 @@ export default function PaymentModal({ initial, onClose, onSave }) {
               />
             </label>
           </div>
+
+          {accounts.length > 0 && !initial?.transfer_id && (
+            <label>
+              Счёт / касса
+              <select value={form.account_id} onChange={(e) => update('account_id', e.target.value)}>
+                <option value="">— не указан —</option>
+                {accounts.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {a.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
 
           <label>
             Категория

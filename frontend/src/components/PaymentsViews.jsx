@@ -34,6 +34,59 @@ function writeLocal(key, value) {
 
 const sign = (p) => (p.direction === 'incoming' ? 1 : -1)
 
+export function addDaysISO(iso, n) {
+  return addDays(iso, n)
+}
+
+// Прогноз остатка по дням. Оплаченные платежи уже сидят в стартовом остатке,
+// поэтому берём только неоплаченные. Просроченные (дата прошла, не оплачены)
+// по умолчанию считаем сегодняшними — они никуда не делись.
+export function computeForecast(payments, start, horizon, withOverdue = true) {
+  const todayISO = toISODate(new Date())
+  const endISO = addDays(todayISO, horizon - 1)
+  const planned = payments.filter((p) => p.status !== 'paid')
+  const foreign = planned.filter((p) => p.currency && p.currency !== 'KGS')
+  const kgs = planned.filter((p) => !p.currency || p.currency === 'KGS')
+  const overdue = kgs.filter((p) => p.due_date < todayISO)
+  const inHorizon = kgs.filter((p) => p.due_date >= todayISO && p.due_date <= endISO)
+
+  const byDay = {}
+  const put = (iso, p) => (byDay[iso] ||= []).push(p)
+  if (withOverdue) overdue.forEach((p) => put(todayISO, p))
+  inHorizon.forEach((p) => put(p.due_date, p))
+
+  const days = []
+  let bal = start
+  let min = { value: start, date: todayISO }
+  let gap = null
+  let totIn = 0
+  let totOut = 0
+  for (let i = 0; i < horizon; i++) {
+    const iso = addDays(todayISO, i)
+    const ops = byDay[iso] || []
+    let dIn = 0
+    let dOut = 0
+    for (const p of ops) {
+      if (p.direction === 'incoming') dIn += Number(p.amount)
+      else dOut += Number(p.amount)
+    }
+    bal += dIn - dOut
+    totIn += dIn
+    totOut += dOut
+    if (bal < min.value) min = { value: bal, date: iso }
+    if (!gap && bal < 0) gap = { date: iso, value: bal }
+    days.push({ iso, ops, dIn, dOut, bal })
+  }
+  const overdueSum = overdue.reduce((s, p) => s + sign(p) * Number(p.amount), 0)
+  return { days, min, gap, totIn, totOut, end: bal, endISO, overdue, overdueSum, foreign }
+}
+
+export function accountsTotal(accounts) {
+  return accounts
+    .filter((a) => a.currency === 'KGS')
+    .reduce((s, a) => s + Number(a.balance), 0)
+}
+
 // ---------------------------------------------------------------- Список
 
 const LIST_FILTERS = [
@@ -43,7 +96,9 @@ const LIST_FILTERS = [
   { key: 'all', label: 'Все' },
 ]
 
-export function PaymentsList({ payments, canEdit, onEdit, onDelete, onMarkPaid }) {
+export function PaymentsList({ payments, accounts = [], canEdit, onEdit, onDelete, onMarkPaid }) {
+  const accName = Object.fromEntries(accounts.map((a) => [a.id, a.name]))
+  const showAcc = accounts.length > 0
   const todayISO = toISODate(new Date())
   const [filter, setFilter] = useState('upcoming')
   const [direction, setDirection] = useState('all')
@@ -122,6 +177,7 @@ export function PaymentsList({ payments, canEdit, onEdit, onDelete, onMarkPaid }
               <th>Дата</th>
               <th>Платёж</th>
               <th>Статья</th>
+              {showAcc && <th>Счёт</th>}
               <th className="num">Приход</th>
               <th className="num">Расход</th>
               <th>Статус</th>
@@ -131,7 +187,7 @@ export function PaymentsList({ payments, canEdit, onEdit, onDelete, onMarkPaid }
           <tbody>
             {rows.length === 0 && (
               <tr>
-                <td colSpan={canEdit ? 7 : 6} className="muted center">
+                <td colSpan={(canEdit ? 7 : 6) + (showAcc ? 1 : 0)} className="muted center">
                   Платежей нет
                 </td>
               </tr>
@@ -151,6 +207,7 @@ export function PaymentsList({ payments, canEdit, onEdit, onDelete, onMarkPaid }
                     )}
                   </td>
                   <td className="pv-sub">{p.category || '—'}</td>
+                  {showAcc && <td className="pv-sub">{accName[p.account_id] || '—'}</td>}
                   <td className="num pos">
                     {p.direction === 'incoming' ? formatMoney(p.amount, cur) : ''}
                   </td>
@@ -190,7 +247,7 @@ export function PaymentsList({ payments, canEdit, onEdit, onDelete, onMarkPaid }
           {rows.length > 0 && (
             <tfoot>
               <tr>
-                <td colSpan={3}>Итого: {rows.length}</td>
+                <td colSpan={showAcc ? 4 : 3}>Итого: {rows.length}</td>
                 <td className="num pos">{formatMoney(totIn, false)}</td>
                 <td className="num neg">{formatMoney(totOut, false)}</td>
                 <td colSpan={canEdit ? 2 : 1}>
@@ -211,60 +268,37 @@ const HORIZONS = [30, 60, 90, 180]
 const START_KEY = 'cash-forecast-start'
 const HORIZON_KEY = 'cash-forecast-horizon'
 
-export function CashForecast({ payments }) {
+export function CashForecast({ payments, accounts = [] }) {
   const todayISO = toISODate(new Date())
   const [snapshot, setSnapshot] = useState(null)
   const [manualStart, setManualStart] = useState(() => readLocal(START_KEY, ''))
   const [horizon, setHorizon] = useState(() => Number(readLocal(HORIZON_KEY, 60)) || 60)
   const [withOverdue, setWithOverdue] = useState(true)
+  const [accountId, setAccountId] = useState('all')
 
   useEffect(() => {
     api.cashBalances().then(setSnapshot).catch(() => setSnapshot(null))
   }, [])
 
-  const manual = manualStart !== '' && !Number.isNaN(Number(manualStart))
-  const start = manual ? Number(manualStart) : Number(snapshot?.total || 0)
+  const account = accounts.find((a) => String(a.id) === String(accountId))
+  const manual = !account && manualStart !== '' && !Number.isNaN(Number(manualStart))
+  const fromAccounts = !account && !manual && accounts.length > 0
+  const start = account
+    ? Number(account.balance)
+    : manual
+      ? Number(manualStart)
+      : fromAccounts
+        ? accountsTotal(accounts)
+        : Number(snapshot?.total || 0)
+  const scoped = account ? payments.filter((p) => p.account_id === account.id) : payments
   const endISO = addDays(todayISO, horizon - 1)
 
-  const model = useMemo(() => {
-    const planned = payments.filter((p) => p.status !== 'paid')
-    const foreign = planned.filter((p) => p.currency && p.currency !== 'KGS')
-    const kgs = planned.filter((p) => !p.currency || p.currency === 'KGS')
-    const overdue = kgs.filter((p) => p.due_date < todayISO)
-    const inHorizon = kgs.filter((p) => p.due_date >= todayISO && p.due_date <= endISO)
+  const model = useMemo(
+    () => computeForecast(scoped, start, horizon, withOverdue),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [scoped, start, horizon, withOverdue]
+  )
 
-    // Просроченное не исчезает: если его ещё не оплатили/не получили,
-    // считаем, что оно случится сегодня.
-    const byDay = {}
-    const put = (iso, p) => (byDay[iso] ||= []).push(p)
-    if (withOverdue) overdue.forEach((p) => put(todayISO, p))
-    inHorizon.forEach((p) => put(p.due_date, p))
-
-    const days = []
-    let bal = start
-    let min = { value: start, date: todayISO }
-    let gap = null
-    let totIn = 0
-    let totOut = 0
-    for (let i = 0; i < horizon; i++) {
-      const iso = addDays(todayISO, i)
-      const ops = byDay[iso] || []
-      let dIn = 0
-      let dOut = 0
-      for (const p of ops) {
-        if (p.direction === 'incoming') dIn += Number(p.amount)
-        else dOut += Number(p.amount)
-      }
-      bal += dIn - dOut
-      totIn += dIn
-      totOut += dOut
-      if (bal < min.value) min = { value: bal, date: iso }
-      if (!gap && bal < 0) gap = { date: iso, value: bal }
-      days.push({ iso, ops, dIn, dOut, bal })
-    }
-    const overdueSum = overdue.reduce((s, p) => s + sign(p) * Number(p.amount), 0)
-    return { days, min, gap, totIn, totOut, end: bal, overdue, overdueSum, foreign }
-  }, [payments, todayISO, endISO, horizon, start, withOverdue])
 
   function changeStart(v) {
     setManualStart(v)
@@ -280,24 +314,42 @@ export function CashForecast({ payments }) {
   return (
     <div className="pv">
       <div className="pv-toolbar">
-        <label className="pv-start">
-          Остаток на сегодня, сом
-          <input
-            type="number"
-            step="any"
-            placeholder={snapshot ? String(Math.round(snapshot.total)) : '0'}
-            value={manualStart}
-            onChange={(e) => changeStart(e.target.value)}
-          />
-        </label>
+        {accounts.length > 0 && (
+          <select value={accountId} onChange={(e) => setAccountId(e.target.value)}>
+            <option value="all">Все счета</option>
+            {accounts.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+          </select>
+        )}
+        {!account && (
+          <label className="pv-start">
+            Остаток на сегодня, сом
+            <input
+              type="number"
+              step="any"
+              placeholder={String(Math.round(fromAccounts ? accountsTotal(accounts) : snapshot?.total || 0))}
+              value={manualStart}
+              onChange={(e) => changeStart(e.target.value)}
+            />
+          </label>
+        )}
         <span className="pv-sub">
-          {manual ? (
+          {account ? (
+            `остаток счёта: начальный ${formatMoney(account.opening_balance, false)} на ${formatDateRu(
+              account.opening_date
+            )} + оплаченные платежи; в прогнозе только платежи этого счёта`
+          ) : manual ? (
             <>
               введён вручную ·{' '}
               <button className="link-btn" onClick={() => changeStart('')}>
-                взять из 1С
+                {accounts.length ? 'взять по счетам' : 'взять из 1С'}
               </button>
             </>
+          ) : fromAccounts ? (
+            `сумма остатков по счетам (${accounts.length} шт.)`
           ) : snapshot?.updated_at ? (
             `деньги на счетах и в кассах по 1С на ${formatDateRu(snapshot.updated_at)}`
           ) : (

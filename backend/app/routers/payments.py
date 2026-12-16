@@ -1,6 +1,7 @@
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
@@ -19,6 +20,21 @@ def _serialize(payment: models.Payment) -> schemas.PaymentOut:
     return out
 
 
+def org_payments(query, org: str | None):
+    """Платежи выбранной фирмы: по фирме счёта. Платежи без счёта видны
+    во всех срезах — иначе после импорта календарь выглядел бы пустым."""
+    o = (org or "").strip().lower()
+    allowed = (o,) if o in models.ORGS else models.GROUP_ORGS
+    ids = select(models.CashAccount.id).where(models.CashAccount.organization.in_(allowed))
+    return query.filter(or_(models.Payment.account_id.is_(None),
+                            models.Payment.account_id.in_(ids)))
+
+
+def _check_account(db: Session, account_id: int | None) -> None:
+    if account_id is not None and not db.get(models.CashAccount, account_id):
+        raise HTTPException(status_code=400, detail="Счёт не найден")
+
+
 @router.get("", response_model=list[schemas.PaymentOut])
 def list_payments(
     db: Session = Depends(get_db),
@@ -27,8 +43,12 @@ def list_payments(
     date_to: date | None = Query(default=None),
     status_filter: models.Status | None = Query(default=None, alias="status"),
     direction: models.Direction | None = Query(default=None),
+    account_id: int | None = Query(default=None),
+    org: str = Query(default="all"),
 ):
-    query = db.query(models.Payment)
+    query = org_payments(db.query(models.Payment), org)
+    if account_id is not None:
+        query = query.filter(models.Payment.account_id == account_id)
     if date_from:
         query = query.filter(models.Payment.due_date >= date_from)
     if date_to:
@@ -47,8 +67,9 @@ def summary(
     _: models.User = Depends(get_current_user),
     date_from: date | None = Query(default=None),
     date_to: date | None = Query(default=None),
+    org: str = Query(default="all"),
 ):
-    query = db.query(models.Payment)
+    query = org_payments(db.query(models.Payment), org)
     if date_from:
         query = query.filter(models.Payment.due_date >= date_from)
     if date_to:
@@ -74,6 +95,7 @@ def create_payment(
     db: Session = Depends(get_db),
     current: models.User = Depends(can_edit),
 ):
+    _check_account(db, payload.account_id)
     payment = models.Payment(**payload.model_dump(), created_by=current.id)
     db.add(payment)
     db.commit()
@@ -205,8 +227,17 @@ def update_payment(
     payment = db.get(models.Payment, payment_id)
     if not payment:
         raise HTTPException(status_code=404, detail="Payment not found")
-    for key, value in payload.model_dump(exclude_unset=True).items():
+    data = payload.model_dump(exclude_unset=True)
+    if "account_id" in data:
+        _check_account(db, data["account_id"])
+    for key, value in data.items():
         setattr(payment, key, value)
+    # У перевода сумма, дата и статус общие для обеих половин.
+    if payment.transfer_id:
+        shared = {k: v for k, v in data.items() if k in ("amount", "due_date", "status", "note")}
+        for twin in _transfer_twins(db, payment):
+            for key, value in shared.items():
+                setattr(twin, key, value)
     db.commit()
     db.refresh(payment)
     return _serialize(payment)
@@ -221,5 +252,16 @@ def delete_payment(
     payment = db.get(models.Payment, payment_id)
     if not payment:
         raise HTTPException(status_code=404, detail="Payment not found")
+    for twin in _transfer_twins(db, payment):
+        db.delete(twin)
     db.delete(payment)
     db.commit()
+
+
+def _transfer_twins(db: Session, payment: models.Payment) -> list:
+    if not payment.transfer_id:
+        return []
+    return db.query(models.Payment).filter(
+        models.Payment.transfer_id == payment.transfer_id,
+        models.Payment.id != payment.id,
+    ).all()

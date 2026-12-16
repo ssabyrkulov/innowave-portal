@@ -3550,3 +3550,76 @@ th.num .th-sort { justify-content: flex-end; }
 .pv-note label { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 .pv-note input[type='checkbox'] { width: auto; margin: 0; }
 .pv-kpis .summary-value { white-space: nowrap; }
+
+/* ---------- Казначейство: счета, обзор, бюджет ---------- */
+.tr-accounts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.tr-acc {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 14px 16px;
+  box-shadow: var(--shadow);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+.tr-acc-total { background: var(--ivory); }
+.tr-acc-name { font-size: 13px; font-weight: 600; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.tr-org { margin-left: auto; font-size: 11px; color: var(--faint); font-weight: 500; }
+.tr-acc-bal { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tr-acc-sub { font-size: 11.5px; color: var(--faint); text-align: left; }
+.tr-empty {
+  display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap;
+  background: var(--surface); border: 1px dashed var(--border-strong); border-radius: var(--r-lg);
+  padding: 14px 18px; margin-bottom: 18px; font-size: 14px;
+}
+.tr-bar-row { display: flex; gap: 12px; align-items: flex-start; flex-wrap: wrap; margin-bottom: 6px; }
+.tr-tabs { margin-bottom: 10px; }
+.tr-bar-row .summary-actions { margin-left: auto; }
+.tr-kpi-btn { text-align: left; cursor: pointer; font: inherit; color: inherit; }
+.tr-kpi-second { font-size: 15px; }
+.tr-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 14px; }
+.tr-panel {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-lg);
+  padding: 14px 16px; box-shadow: var(--shadow); min-width: 0;
+}
+.tr-panel table { width: 100%; margin-bottom: 8px; }
+.tr-li { display: flex; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--border); font-size: 13px; }
+.tr-li:first-of-type { border-top: 0; }
+.tr-li-date { width: 40px; flex-shrink: 0; color: var(--faint); font-variant-numeric: tabular-nums; }
+.tr-li-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tr-li-amt { white-space: nowrap; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tr-bar {
+  position: relative; display: inline-block; width: 90px; height: 16px; border-radius: 8px;
+  background: var(--surface-2); overflow: hidden; vertical-align: middle;
+}
+.tr-bar span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--in-soft); }
+.tr-bar em { position: relative; font-style: normal; font-size: 11px; font-weight: 600; line-height: 16px; }
+.tr-budget { margin-bottom: 16px; }
+.tr-month { margin: 0; min-width: 150px; text-align: center; }
+.tr-inactive td { opacity: 0.5; }
+.tr-form { background: var(--surface-2); border-radius: var(--r-sm); padding: 12px; margin-bottom: 12px; }
+.modal-wide { max-width: 760px; width: 100%; }
+
+@media (max-width: 700px) {
+  .tr-accounts { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tr-acc { padding: 10px 12px; }
+  .tr-acc-bal { font-size: 16px; }
+  .tr-bar-row .summary-actions { margin-left: 0; width: 100%; }
+  .tr-bar-row .summary-actions .btn { flex: 1; }
+}
+.tr-panel { overflow-x: auto; }
+.tr-panel table { min-width: 0; }
+.tr-panel .tr-bar { width: 64px; }
+.tr-li-date.neg { color: var(--out); }
+.tr-bar-row .summary-actions .btn { white-space: nowrap; }
+@media (max-width: 700px) {
+  .tr-bar-row .summary-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .tr-panel th, .tr-panel td { padding: 8px 6px; }
+}

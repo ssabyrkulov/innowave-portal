@@ -100,6 +100,12 @@ export const api = {
   updatePayment: (id, body) => request(`/payments/${id}`, { method: 'PATCH', body }),
   deletePayment: (id) => request(`/payments/${id}`, { method: 'DELETE' }),
   cashBalances: () => request('/balances/cash'),
+  treasuryAccounts: (includeInactive = false) =>
+    request(`/treasury/accounts${includeInactive ? '?include_inactive=true' : ''}`),
+  createAccount: (body) => request('/treasury/accounts', { method: 'POST', body }),
+  updateAccount: (id, body) => request(`/treasury/accounts/${id}`, { method: 'PATCH', body }),
+  deleteAccount: (id) => request(`/treasury/accounts/${id}`, { method: 'DELETE' }),
+  createTransfer: (body) => request('/treasury/transfer', { method: 'POST', body }),
   importPayments: (file) => {
     const fd = new FormData()
     fd.append('file', file)
