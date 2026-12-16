@@ -58,7 +58,10 @@ export default function Calendar({ year, month, payments, onPrev, onNext, onToda
                     <span className="chip-arrow">
                       {p.direction === 'incoming' ? '▲' : '▼'}
                     </span>
-                    {formatMoney(p.amount, p.currency)}
+                    <span className="chip-title">{p.title}</span>
+                    <span className="chip-amount">
+                      {formatMoney(p.amount, p.currency === 'KGS' ? false : p.currency)}
+                    </span>
                   </div>
                 ))}
                 {items.length > 3 && (
