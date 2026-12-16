@@ -100,6 +100,7 @@ class CashAccountIn(BaseModel):
     currency: str = "KGS"
     opening_balance: Decimal = Decimal("0")
     opening_date: date
+    rate: Decimal | None = None
     is_active: bool = True
     sort: int = 0
 
@@ -111,6 +112,7 @@ class CashAccountUpdate(BaseModel):
     currency: str | None = None
     opening_balance: Decimal | None = None
     opening_date: date | None = None
+    rate: Decimal | None = None
     is_active: bool | None = None
     sort: int | None = None
 

@@ -41,12 +41,17 @@ export function addDaysISO(iso, n) {
 // Прогноз остатка по дням. Оплаченные платежи уже сидят в стартовом остатке,
 // поэтому берём только неоплаченные. Просроченные (дата прошла, не оплачены)
 // по умолчанию считаем сегодняшними — они никуда не делись.
-export function computeForecast(payments, start, horizon, withOverdue = true) {
+export function computeForecast(payments, start, horizon, withOverdue = true, rates = { KGS: 1 }) {
   const todayISO = toISODate(new Date())
   const endISO = addDays(todayISO, horizon - 1)
   const planned = payments.filter((p) => p.status !== 'paid')
-  const foreign = planned.filter((p) => p.currency && p.currency !== 'KGS')
-  const kgs = planned.filter((p) => !p.currency || p.currency === 'KGS')
+  // Валютные платежи пересчитываем в сомы по курсу счёта той же валюты;
+  // если такого счёта нет — курса не знаем и в прогноз не берём.
+  const rateOf = (p) => rates[p.currency || 'KGS']
+  const foreign = planned.filter((p) => rateOf(p) == null)
+  const kgs = planned
+    .filter((p) => rateOf(p) != null)
+    .map((p) => ({ ...p, amountKgs: Number(p.amount) * rateOf(p), late: p.due_date < todayISO }))
   const overdue = kgs.filter((p) => p.due_date < todayISO)
   const inHorizon = kgs.filter((p) => p.due_date >= todayISO && p.due_date <= endISO)
 
@@ -67,8 +72,8 @@ export function computeForecast(payments, start, horizon, withOverdue = true) {
     let dIn = 0
     let dOut = 0
     for (const p of ops) {
-      if (p.direction === 'incoming') dIn += Number(p.amount)
-      else dOut += Number(p.amount)
+      if (p.direction === 'incoming') dIn += p.amountKgs
+      else dOut += p.amountKgs
     }
     bal += dIn - dOut
     totIn += dIn
@@ -77,14 +82,19 @@ export function computeForecast(payments, start, horizon, withOverdue = true) {
     if (!gap && bal < 0) gap = { date: iso, value: bal }
     days.push({ iso, ops, dIn, dOut, bal })
   }
-  const overdueSum = overdue.reduce((s, p) => s + sign(p) * Number(p.amount), 0)
+  const overdueSum = overdue.reduce((s, p) => s + sign(p) * p.amountKgs, 0)
   return { days, min, gap, totIn, totOut, end: bal, endISO, overdue, overdueSum, foreign }
 }
 
+// Итого в сомах: валютные счета — по курсу счёта (balance_kgs с сервера).
 export function accountsTotal(accounts) {
-  return accounts
-    .filter((a) => a.currency === 'KGS')
-    .reduce((s, a) => s + Number(a.balance), 0)
+  return accounts.reduce((s, a) => s + Number(a.balance_kgs ?? a.balance), 0)
+}
+
+export function ratesFromAccounts(accounts) {
+  const rates = { KGS: 1 }
+  for (const a of accounts) if (a.rate) rates[a.currency] = Number(a.rate)
+  return rates
 }
 
 // ---------------------------------------------------------------- Список
@@ -284,7 +294,7 @@ export function CashForecast({ payments, accounts = [] }) {
   const manual = !account && manualStart !== '' && !Number.isNaN(Number(manualStart))
   const fromAccounts = !account && !manual && accounts.length > 0
   const start = account
-    ? Number(account.balance)
+    ? Number(account.balance_kgs ?? account.balance)
     : manual
       ? Number(manualStart)
       : fromAccounts
@@ -294,9 +304,9 @@ export function CashForecast({ payments, accounts = [] }) {
   const endISO = addDays(todayISO, horizon - 1)
 
   const model = useMemo(
-    () => computeForecast(scoped, start, horizon, withOverdue),
+    () => computeForecast(scoped, start, horizon, withOverdue, ratesFromAccounts(accounts)),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [scoped, start, horizon, withOverdue]
+    [scoped, start, horizon, withOverdue, accounts]
   )
 
 
@@ -338,6 +348,9 @@ export function CashForecast({ payments, accounts = [] }) {
         )}
         <span className="pv-sub">
           {account ? (
+            (account.currency !== 'KGS'
+              ? `${formatMoney(account.balance, account.currency)} по курсу ${account.rate} = ${formatMoney(account.balance_kgs, 'сом')}; `
+              : '') +
             `остаток счёта: начальный ${formatMoney(account.opening_balance, false)} на ${formatDateRu(
               account.opening_date
             )} + оплаченные платежи; в прогнозе только платежи этого счёта`
@@ -349,7 +362,11 @@ export function CashForecast({ payments, accounts = [] }) {
               </button>
             </>
           ) : fromAccounts ? (
-            `сумма остатков по счетам (${accounts.length} шт.)`
+            `сумма остатков по счетам (${accounts.length} шт.)` +
+            accounts
+              .filter((a) => a.currency !== 'KGS')
+              .map((a) => `; ${a.name} в сомах по курсу ${a.rate}`)
+              .join('')
           ) : snapshot?.updated_at ? (
             `деньги на счетах и в кассах по 1С на ${formatDateRu(snapshot.updated_at)}`
           ) : (
@@ -370,24 +387,24 @@ export function CashForecast({ payments, accounts = [] }) {
       </div>
 
       <div className="summary-bar pv-kpis">
-        <Kpi label="Старт" value={formatMoney(start, false)} />
+        <Kpi label="Старт" value={formatMoney(Math.round(start), false)} />
         <Kpi label={`Поступит за ${horizon} дн.`} value={formatMoney(model.totIn, false)} cls="summary-in" />
         <Kpi label={`Спишется за ${horizon} дн.`} value={formatMoney(model.totOut, false)} cls="summary-out" />
         <Kpi
           label={`Остаток на ${formatDateRu(endISO)}`}
-          value={formatMoney(model.end, false)}
+          value={formatMoney(Math.round(model.end), false)}
           cls={model.end < 0 ? 'summary-out' : ''}
         />
         <Kpi
           label="Минимальный остаток"
-          value={formatMoney(model.min.value, false)}
+          value={formatMoney(Math.round(model.min.value), false)}
           sub={formatDateRu(model.min.date)}
           cls={model.min.value < 0 ? 'summary-out' : ''}
         />
         <Kpi
           label="Первый кассовый разрыв"
           value={model.gap ? formatDateRu(model.gap.date) : 'нет'}
-          sub={model.gap ? `не хватит ${formatMoney(-model.gap.value, false)} сом` : 'денег хватает'}
+          sub={model.gap ? `не хватит ${formatMoney(Math.round(-model.gap.value), false)} сом` : 'денег хватает'}
           cls={model.gap ? 'summary-out pv-kpi-alert' : 'summary-in'}
         />
       </div>
@@ -411,7 +428,8 @@ export function CashForecast({ payments, accounts = [] }) {
       )}
       {model.foreign.length > 0 && (
         <div className="pv-note pv-sub">
-          Не учтены {model.foreign.length} плановых платежей в валюте — прогноз только в сомах.
+          Не учтены {model.foreign.length} плановых платежей в валюте без счёта в этой валюте — для
+          них не известен курс. Заведите счёт в этой валюте с курсом, и они попадут в прогноз.
         </div>
       )}
 
@@ -450,14 +468,18 @@ export function CashForecast({ payments, accounts = [] }) {
                       {p.due_date < todayISO && (
                         <span className="pv-late"> · просрочен с {formatDateRu(p.due_date)}</span>
                       )}
-                      <span className="pv-op-amt">{formatMoney(p.amount, false)}</span>
+                      <span className="pv-op-amt">
+                        {p.currency && p.currency !== 'KGS'
+                          ? `${formatMoney(p.amount, p.currency)} ≈ ${formatMoney(p.amountKgs, false)}`
+                          : formatMoney(p.amount, false)}
+                      </span>
                     </div>
                   ))}
                 </td>
                 <td className="num pos">{d.dIn ? formatMoney(d.dIn, false) : ''}</td>
                 <td className="num neg">{d.dOut ? formatMoney(d.dOut, false) : ''}</td>
                 <td className={`num ${d.bal < 0 ? 'neg' : ''}`}>
-                  <b>{formatMoney(d.bal, false)}</b>
+                  <b>{formatMoney(Math.round(d.bal), false)}</b>
                 </td>
               </tr>
             ))}
@@ -487,24 +509,39 @@ function shortMoney(v) {
 }
 
 // Ступенчатый график остатка: каждый день — горизонтальная полка.
+// Рисуем в реальных пикселях контейнера (а не растягиваем viewBox), чтобы
+// на широком мониторе подписи не раздувались, а высота оставалась прежней.
 function ForecastChart({ days }) {
-  const ref = useRef(null)
+  const wrapRef = useRef(null)
+  const [W, setW] = useState(900)
   const [hover, setHover] = useState(null)
+
+  useEffect(() => {
+    const el = wrapRef.current
+    if (!el) return undefined
+    // Ширина без полей карточки: SVG рисуется ровно по ней.
+    const update = () => setW(Math.max(300, Math.round(el.clientWidth)))
+    update()
+    if (typeof ResizeObserver === 'undefined') return undefined
+    const ro = new ResizeObserver(update)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
   if (!days.length) return null
 
-  const W = 1000
-  const H = 260
-  const padL = 64
-  const padR = 12
-  const padT = 14
-  const padB = 28
+  const H = W < 600 ? 220 : 300
+  const padL = W < 600 ? 52 : 70
+  const padR = W < 600 ? 10 : 16
+  const padT = 22
+  const padB = 26
   const vals = days.map((d) => d.bal)
   let lo = Math.min(0, ...vals)
   let hi = Math.max(0, ...vals)
   if (hi === lo) hi = lo + 1
   const span = hi - lo
-  lo -= span * 0.05
-  hi += span * 0.08
+  lo -= span * 0.08
+  hi += span * 0.12
   const n = days.length
   const x = (i) => padL + ((W - padL - padR) * i) / n
   const y = (v) => padT + ((H - padT - padB) * (hi - v)) / (hi - lo)
@@ -518,18 +555,29 @@ function ForecastChart({ days }) {
   const area = `${line} L ${x(n)} ${y0} L ${x(0)} ${y0} Z`
 
   // «Круглый» шаг сетки (1/2/5 × 10^n), чтобы ноль и подписи были ровными.
-  const raw = (hi - lo) / 6
+  const raw = (hi - lo) / 5
   const mag = 10 ** Math.floor(Math.log10(raw))
   const tickStep = [1, 2, 5, 10].map((k) => k * mag).find((v) => v >= raw)
   const ticks = []
   for (let t = Math.ceil(lo / tickStep) * tickStep; t <= hi; t += tickStep) ticks.push(t)
-  const step = Math.max(1, Math.round(n / 8))
+  const maxTicks = Math.max(3, Math.floor((W - padL) / 70))
+  const step = Math.max(1, Math.ceil(n / maxTicks))
   const dateTicks = days.map((d, i) => ({ d, i })).filter(({ i }) => i % step === 0)
 
+  // Подписи прямо на графике: старт, минимум и конец периода.
+  let minI = 0
+  days.forEach((d, i) => {
+    if (d.bal < days[minI].bal) minI = i
+  })
+  const marks = [
+    { i: 0, label: 'сегодня', v: days[0].bal },
+    { i: minI, label: 'минимум', v: days[minI].bal },
+    { i: n - 1, label: 'конец', v: days[n - 1].bal },
+  ].filter((m, k, arr) => arr.findIndex((o) => o.i === m.i) === k)
+
   function move(e) {
-    const r = ref.current.getBoundingClientRect()
-    const px = ((e.clientX - r.left) / r.width) * W
-    const i = Math.floor(((px - padL) / (W - padL - padR)) * n)
+    const r = e.currentTarget.getBoundingClientRect()
+    const i = Math.floor(((e.clientX - r.left - padL) / (W - padL - padR)) * n)
     setHover(i >= 0 && i < n ? i : null)
   }
 
@@ -540,18 +588,32 @@ function ForecastChart({ days }) {
       <div className="pv-chart-tip">
         {h ? (
           <>
-            <b>{formatDateRu(h.iso)}</b> · остаток{' '}
-            <b className={h.bal < 0 ? 'neg' : ''}>{formatMoney(h.bal)}</b>
-            {h.dIn ? <span className="pos"> · +{formatMoney(h.dIn, false)}</span> : null}
-            {h.dOut ? <span className="neg"> · −{formatMoney(h.dOut, false)}</span> : null}
+            <div>
+              <b>{formatDateRu(h.iso)}</b> · остаток на конец дня{' '}
+              <b className={h.bal < 0 ? 'neg' : ''}>{formatMoney(Math.round(h.bal), 'сом')}</b>
+            </div>
+            {h.ops.length ? (
+              <div className="pv-tip-ops">
+                {h.ops.map((p) => (
+                  <span key={p.id} className={p.direction === 'incoming' ? 'pos' : 'neg'}>
+                    {p.direction === 'incoming' ? '+' : '−'}
+                    {formatMoney(Math.round(p.amountKgs ?? p.amount), false)} {p.title}
+                    {p.late ? ` (просрочен с ${formatDateRu(p.due_date)})` : ''}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <div className="pv-sub">платежей в этот день нет</div>
+            )}
           </>
         ) : (
-          <span className="pv-sub">Наведите на график, чтобы увидеть остаток на день</span>
+          <span className="pv-sub">Наведите на график, чтобы увидеть остаток и платежи дня</span>
         )}
       </div>
+      <div ref={wrapRef} className="pv-chart-canvas">
       <svg
-        ref={ref}
-        viewBox={`0 0 ${W} ${H}`}
+        width={W}
+        height={H}
         onMouseMove={move}
         onMouseLeave={() => setHover(null)}
         role="img"
@@ -559,10 +621,10 @@ function ForecastChart({ days }) {
       >
         <defs>
           <clipPath id="pv-above">
-            <rect x="0" y="0" width={W} height={y0} />
+            <rect x="0" y="0" width={W} height={Math.max(0, y0)} />
           </clipPath>
           <clipPath id="pv-below">
-            <rect x="0" y={y0} width={W} height={H - y0} />
+            <rect x="0" y={y0} width={W} height={Math.max(0, H - y0)} />
           </clipPath>
         </defs>
         {ticks.map((t, k) => (
@@ -582,10 +644,30 @@ function ForecastChart({ days }) {
             {d.iso.slice(8, 10)}.{d.iso.slice(5, 7)}
           </text>
         ))}
+        {marks.map((m) => {
+          const cx = x(m.i + 0.5)
+          const cy = y(m.v)
+          const anchor = m.i === 0 ? 'start' : m.i === n - 1 ? 'end' : 'middle'
+          const below = m.label === 'минимум'
+          return (
+            <g key={m.label}>
+              <circle cx={cx} cy={cy} r="3.5" className={m.v < 0 ? 'pv-dot-neg' : 'pv-dot'} />
+              <text
+                x={cx}
+                y={below ? Math.min(cy + 16, H - padB - 2) : Math.max(cy - 8, 12)}
+                className={`pv-mark ${m.v < 0 ? 'neg' : ''}`}
+                textAnchor={anchor}
+              >
+                {m.label}: {shortMoney(m.v)}
+              </text>
+            </g>
+          )
+        })}
         {h && (
           <line x1={x(hover + 0.5)} x2={x(hover + 0.5)} y1={padT} y2={H - padB} className="pv-cursor" />
         )}
       </svg>
+      </div>
     </div>
   )
 }

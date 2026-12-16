@@ -1399,6 +1399,9 @@ class CashAccount(Base):
     currency: Mapped[str] = mapped_column(String(3), default="KGS", nullable=False)
     opening_balance: Mapped[float] = mapped_column(Numeric(14, 2), default=0, nullable=False)
     opening_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # Курс к сому для «Итого» и прогноза. Пусто — примерный курс по
+    # умолчанию (DEFAULT_RATES), на карточке это видно.
+    rate: Mapped[float | None] = mapped_column(Numeric(12, 4), nullable=True)
     is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
     sort: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

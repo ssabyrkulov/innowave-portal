@@ -16,6 +16,7 @@ from sqlalchemy.orm import Session
 from .. import models, schemas
 from ..database import get_db
 from ..deps import get_current_user, require_roles
+from .receipts import DEFAULT_RATES
 
 router = APIRouter(prefix="/treasury", tags=["treasury"])
 
@@ -44,9 +45,24 @@ def _balances(db: Session, accounts: list) -> dict:
     return acc
 
 
-def _out(a: models.CashAccount, sums) -> dict:
+def _auto_rate(currency: str) -> tuple[float, str]:
+    """Курс, когда на счёте его не указали. Поступления 1С здесь не помогут:
+    их курс при импорте тоже берётся по умолчанию, а не из документа."""
+    if currency == "KGS":
+        return 1.0, "сом"
+    return float(DEFAULT_RATES.get(currency, 1.0)), "примерный"
+
+
+def _out(a: models.CashAccount, sums, db: Session) -> dict:
     paid_in, paid_out, plan_in, plan_out = sums
     opening = float(a.opening_balance or 0)
+    if a.currency == "KGS":
+        rate, rate_source = 1.0, "сом"
+    elif a.rate:
+        rate, rate_source = float(a.rate), "вручную"
+    else:
+        rate, rate_source = _auto_rate(a.currency)
+    balance = opening + paid_in - paid_out
     return {
         "id": a.id,
         "organization": a.organization,
@@ -61,7 +77,11 @@ def _out(a: models.CashAccount, sums) -> dict:
         "paid_out": round(paid_out, 2),
         "planned_in": round(plan_in, 2),
         "planned_out": round(plan_out, 2),
-        "balance": round(opening + paid_in - paid_out, 2),
+        "balance": round(balance, 2),
+        "rate": rate,
+        "rate_source": rate_source,
+        "manual_rate": float(a.rate) if a.rate else None,
+        "balance_kgs": round(balance * rate, 2),
     }
 
 
@@ -89,7 +109,7 @@ def list_accounts(
     accounts = q.order_by(models.CashAccount.organization, models.CashAccount.sort,
                           models.CashAccount.id).all()
     sums = _balances(db, accounts)
-    return [_out(a, sums[a.id]) for a in accounts]
+    return [_out(a, sums[a.id], db) for a in accounts]
 
 
 @router.post("/accounts", status_code=status.HTTP_201_CREATED)
@@ -104,7 +124,7 @@ def create_account(
     db.add(account)
     db.commit()
     db.refresh(account)
-    return _out(account, _balances(db, [account])[account.id])
+    return _out(account, _balances(db, [account])[account.id], db)
 
 
 @router.patch("/accounts/{account_id}")
@@ -123,7 +143,7 @@ def update_account(
         setattr(account, key, value)
     db.commit()
     db.refresh(account)
-    return _out(account, _balances(db, [account])[account.id])
+    return _out(account, _balances(db, [account])[account.id], db)
 
 
 @router.delete("/accounts/{account_id}", status_code=status.HTTP_204_NO_CONTENT)
