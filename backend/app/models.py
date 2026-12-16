@@ -1368,6 +1368,12 @@ class Payment(Base):
     counterparty: Mapped[str | None] = mapped_column(String, nullable=True)
     category: Mapped[str | None] = mapped_column(String, nullable=True)
     note: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Счёт/касса, через который проходят деньги. Пусто — счёт не указан
+    # (такой платёж попадает в прогноз, но не меняет остаток ни одного счёта).
+    account_id: Mapped[int | None] = mapped_column(Integer, nullable=True, index=True)
+    # Перевод между своими счетами — пара платежей (расход с одного счёта,
+    # приход на другой) с общим transfer_id. Правка и удаление — парой.
+    transfer_id: Mapped[str | None] = mapped_column(String, nullable=True, index=True)
 
     created_by: Mapped[int] = mapped_column(ForeignKey("users.id"), nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
@@ -1376,6 +1382,26 @@ class Payment(Base):
     )
 
     creator: Mapped["User"] = relationship(back_populates="payments")
+
+
+class CashAccount(Base):
+    """Счёт или касса для казначейства платёжного календаря.
+
+    Остаток = начальный остаток на дату + оплаченные приходы − оплаченные
+    расходы по этому счёту начиная с этой даты."""
+
+    __tablename__ = "cash_accounts"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, index=True)
+    organization: Mapped[str] = mapped_column(String, default=DEFAULT_ORG, nullable=False, index=True)
+    name: Mapped[str] = mapped_column(String, nullable=False)
+    kind: Mapped[str] = mapped_column(String(8), default="bank", nullable=False)  # bank|cash
+    currency: Mapped[str] = mapped_column(String(3), default="KGS", nullable=False)
+    opening_balance: Mapped[float] = mapped_column(Numeric(14, 2), default=0, nullable=False)
+    opening_date: Mapped[date] = mapped_column(Date, nullable=False)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    sort: Mapped[int] = mapped_column(Integer, default=0, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
 
 
 # ---------- Согласование платежей ----------

@@ -53,6 +53,7 @@ class PaymentBase(BaseModel):
     counterparty: str | None = None
     category: str | None = None
     note: str | None = None
+    account_id: int | None = None
 
 
 class PaymentCreate(PaymentBase):
@@ -69,12 +70,14 @@ class PaymentUpdate(BaseModel):
     counterparty: str | None = None
     category: str | None = None
     note: str | None = None
+    account_id: int | None = None
 
 
 class PaymentOut(PaymentBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    transfer_id: str | None = None
     created_by: int
     creator_name: str | None = None
     created_at: datetime
@@ -86,3 +89,36 @@ class CalendarSummary(BaseModel):
     outgoing_total: Decimal
     balance: Decimal
     count: int
+
+
+# ---------- Казначейство: счета и переводы ----------
+
+class CashAccountIn(BaseModel):
+    name: str = Field(min_length=1)
+    organization: str = "hygiene"
+    kind: str = "bank"
+    currency: str = "KGS"
+    opening_balance: Decimal = Decimal("0")
+    opening_date: date
+    is_active: bool = True
+    sort: int = 0
+
+
+class CashAccountUpdate(BaseModel):
+    name: str | None = None
+    organization: str | None = None
+    kind: str | None = None
+    currency: str | None = None
+    opening_balance: Decimal | None = None
+    opening_date: date | None = None
+    is_active: bool | None = None
+    sort: int | None = None
+
+
+class TransferIn(BaseModel):
+    from_account_id: int
+    to_account_id: int
+    amount: Decimal = Field(gt=0)
+    due_date: date
+    status: Status = Status.paid
+    note: str | None = None

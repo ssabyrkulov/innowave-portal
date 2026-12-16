@@ -2,31 +2,48 @@ import { useEffect, useRef, useState } from 'react'
 import Calendar from '../components/Calendar'
 import PaymentModal from '../components/PaymentModal'
 import { CashForecast, PaymentsList } from '../components/PaymentsViews'
+import {
+  AccountCards,
+  AccountsModal,
+  BudgetView,
+  HistoryView,
+  Overview,
+  TransferModal,
+} from '../components/TreasuryViews'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { DIRECTION_LABELS, STATUS_LABELS, formatMoney, toISODate } from '../utils'
+
+const VIEWS = [
+  ['overview', 'Обзор'],
+  ['calendar', 'Календарь'],
+  ['list', 'Список'],
+  ['forecast', 'Прогноз'],
+  ['budget', 'Бюджет'],
+  ['history', 'История'],
+]
 
 export default function CalendarPage() {
   const { can } = useAuth()
   const now = new Date()
   const [year, setYear] = useState(now.getFullYear())
   const [month, setMonth] = useState(now.getMonth())
-  const [payments, setPayments] = useState([])
-  const [summary, setSummary] = useState(null)
+  const [allPayments, setAllPayments] = useState(null)
+  const [accounts, setAccounts] = useState([])
   const [error, setError] = useState(null)
-  // {type:'day', date} — список платежей дня; {type:'form', date, payment} — форма
+  // {type:'day', date} — платежи дня; {type:'form', date, payment} — форма;
+  // {type:'accounts'} — счета; {type:'transfer'} — перевод
   const [modal, setModal] = useState(null)
   const [notice, setNotice] = useState(null)
   const fileRef = useRef(null)
   const [view, setView] = useState(() => {
     try {
-      return localStorage.getItem('payments-view') || 'calendar'
+      const v = localStorage.getItem('payments-view')
+      return VIEWS.some(([k]) => k === v) ? v : 'overview'
     } catch {
-      return 'calendar'
+      return 'overview'
     }
   })
-  // Все платежи без фильтра по месяцу — для списка и прогноза.
-  const [allPayments, setAllPayments] = useState(null)
 
   function switchView(v) {
     setView(v)
@@ -37,35 +54,14 @@ export default function CalendarPage() {
     }
   }
 
-  const dateFrom = toISODate(new Date(year, month, 1))
-  const dateTo = toISODate(new Date(year, month + 1, 0))
-
+  // Платежей в календаре сотни, не сотни тысяч: грузим все разом, а месяц,
+  // список, прогноз и бюджет считаем из одного набора.
   async function load() {
     setError(null)
     try {
-      const [p, s] = await Promise.all([
-        api.listPayments({ date_from: dateFrom, date_to: dateTo }),
-        api.summary({ date_from: dateFrom, date_to: dateTo }),
-      ])
-      setPayments(p)
-      setSummary(s)
-      if (view !== 'calendar' || allPayments) setAllPayments(await api.listPayments())
-    } catch (err) {
-      setError(err.message)
-    }
-  }
-
-  useEffect(() => {
-    if (view !== 'calendar' && !allPayments) {
-      api.listPayments().then(setAllPayments).catch((err) => setError(err.message))
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [view])
-
-  async function markPaid(p) {
-    try {
-      await api.updatePayment(p.id, { status: 'paid' })
-      await load()
+      const [p, a] = await Promise.all([api.listPayments(), api.treasuryAccounts()])
+      setAllPayments(p)
+      setAccounts(a)
     } catch (err) {
       setError(err.message)
     }
@@ -73,8 +69,17 @@ export default function CalendarPage() {
 
   useEffect(() => {
     load()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [year, month])
+  }, [])
+
+  const dateFrom = toISODate(new Date(year, month, 1))
+  const dateTo = toISODate(new Date(year, month + 1, 0))
+  const payments = (allPayments || []).filter((p) => p.due_date >= dateFrom && p.due_date <= dateTo)
+  const monthIn = payments
+    .filter((p) => p.direction === 'incoming' && !p.transfer_id)
+    .reduce((s, p) => s + Number(p.amount), 0)
+  const monthOut = payments
+    .filter((p) => p.direction === 'outgoing' && !p.transfer_id)
+    .reduce((s, p) => s + Number(p.amount), 0)
 
   function prev() {
     if (month === 0) {
@@ -103,6 +108,15 @@ export default function CalendarPage() {
     await load()
   }
 
+  async function markPaid(p) {
+    try {
+      await api.updatePayment(p.id, { status: 'paid' })
+      await load()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   // Excel в формате «Движение денег по дням»: Дата, Кому / за что, Приход,
   // Расход, Статья. Повторная загрузка того же файла дублей не создаёт.
   async function importFile(e) {
@@ -123,7 +137,8 @@ export default function CalendarPage() {
   }
 
   async function removePayment(p) {
-    if (!confirm(`Удалить платёж «${p.title}»?`)) return
+    const what = p.transfer_id ? `перевод «${p.title}» (обе половины)` : `платёж «${p.title}»`
+    if (!confirm(`Удалить ${what}?`)) return
     try {
       await api.deletePayment(p.id)
       await load()
@@ -132,81 +147,98 @@ export default function CalendarPage() {
     }
   }
 
+  const newPayment = (direction) =>
+    setModal({ type: 'form', date: toISODate(new Date()), direction })
+
   return (
     <div>
-      {summary && (
-        <div className="summary-bar">
-          {view === 'calendar' && (<>
-          <div className="summary-card summary-in">
-            <span className="summary-label">Поступления</span>
-            <span className="summary-value">{formatMoney(summary.incoming_total)}</span>
-          </div>
-          <div className="summary-card summary-out">
-            <span className="summary-label">Списания</span>
-            <span className="summary-value">{formatMoney(summary.outgoing_total)}</span>
-          </div>
-          <div className="summary-card summary-balance">
-            <span className="summary-label">Баланс месяца</span>
-            <span className="summary-value">{formatMoney(summary.balance)}</span>
-          </div>
-          <div className="summary-card">
-            <span className="summary-label">Платежей</span>
-            <span className="summary-value">{summary.count}</span>
-          </div>
-          </>)}
-          {can.editPayments && (
-            <div className="summary-actions">
-              <input ref={fileRef} type="file" accept=".xlsx,.xlsm" hidden onChange={importFile} />
-              <button className="btn" onClick={() => fileRef.current?.click()}>
-                Импорт из Excel
-              </button>
-              <button
-                className="btn btn-primary"
-                onClick={() => setModal({ type: 'form', date: toISODate(new Date()) })}
-              >
-                + Платёж
-              </button>
-            </div>
-          )}
+      <AccountCards
+        accounts={accounts}
+        canEdit={can.editPayments}
+        onManage={() => setModal({ type: 'accounts' })}
+      />
+
+      <div className="tr-bar-row">
+        <div className="ops-tabs tr-tabs">
+          {VIEWS.map(([key, label]) => (
+            <button
+              key={key}
+              className={`ops-tab ${view === key ? 'active' : ''}`}
+              onClick={() => switchView(key)}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-      )}
+        {can.editPayments && (
+          <div className="summary-actions">
+            <input ref={fileRef} type="file" accept=".xlsx,.xlsm" hidden onChange={importFile} />
+            <button className="btn" onClick={() => fileRef.current?.click()} title="Импорт платёжного календаря из Excel">
+              Импорт
+            </button>
+            <button className="btn" onClick={() => setModal({ type: 'transfer' })}>
+              ⇄ Перевод
+            </button>
+            <button className="btn" onClick={() => newPayment('outgoing')}>
+              − Расход
+            </button>
+            <button className="btn btn-primary" onClick={() => newPayment('incoming')}>
+              + Приход
+            </button>
+          </div>
+        )}
+      </div>
 
       {error && <div className="error">{error}</div>}
       {notice && <div className="notice">{notice}</div>}
+      {!allPayments && !error && <div className="muted center">Загрузка…</div>}
 
-      <div className="ops-tabs">
-        {[
-          ['calendar', 'Календарь'],
-          ['list', 'Список'],
-          ['forecast', 'Прогноз остатка'],
-        ].map(([key, label]) => (
-          <button
-            key={key}
-            className={`ops-tab ${view === key ? 'active' : ''}`}
-            onClick={() => switchView(key)}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-
-      {view === 'calendar' && (
-        <Calendar
-          year={year}
-          month={month}
-          payments={payments}
-          onPrev={prev}
-          onNext={next}
-          onToday={today}
-          onDayClick={onDayClick}
+      {allPayments && view === 'overview' && (
+        <Overview
+          payments={allPayments}
+          accounts={accounts}
+          canEdit={can.editPayments}
+          onMarkPaid={markPaid}
+          onOpen={switchView}
         />
       )}
 
-      {view !== 'calendar' && !allPayments && <div className="muted center">Загрузка…</div>}
+      {allPayments && view === 'calendar' && (
+        <>
+          <div className="summary-bar">
+            <div className="summary-card summary-in">
+              <span className="summary-label">Поступления за месяц</span>
+              <span className="summary-value">{formatMoney(monthIn)}</span>
+            </div>
+            <div className="summary-card summary-out">
+              <span className="summary-label">Списания за месяц</span>
+              <span className="summary-value">{formatMoney(monthOut)}</span>
+            </div>
+            <div className="summary-card summary-balance">
+              <span className="summary-label">Сальдо месяца</span>
+              <span className="summary-value">{formatMoney(monthIn - monthOut)}</span>
+            </div>
+            <div className="summary-card">
+              <span className="summary-label">Платежей</span>
+              <span className="summary-value">{payments.length}</span>
+            </div>
+          </div>
+          <Calendar
+            year={year}
+            month={month}
+            payments={payments}
+            onPrev={prev}
+            onNext={next}
+            onToday={today}
+            onDayClick={onDayClick}
+          />
+        </>
+      )}
 
-      {view === 'list' && allPayments && (
+      {allPayments && view === 'list' && (
         <PaymentsList
           payments={allPayments}
+          accounts={accounts}
           canEdit={can.editPayments}
           onEdit={(p) => setModal({ type: 'form', date: p.due_date, payment: p })}
           onDelete={removePayment}
@@ -214,7 +246,9 @@ export default function CalendarPage() {
         />
       )}
 
-      {view === 'forecast' && allPayments && <CashForecast payments={allPayments} />}
+      {allPayments && view === 'forecast' && <CashForecast payments={allPayments} accounts={accounts} />}
+      {allPayments && view === 'budget' && <BudgetView payments={allPayments} />}
+      {allPayments && view === 'history' && <HistoryView payments={allPayments} accounts={accounts} />}
 
       {modal?.type === 'day' && (
         <DayModal
@@ -230,10 +264,19 @@ export default function CalendarPage() {
 
       {modal?.type === 'form' && (
         <PaymentModal
-          initial={modal.payment || { due_date: modal.date }}
+          initial={modal.payment || { due_date: modal.date, direction: modal.direction || 'outgoing' }}
+          accounts={accounts}
           onClose={() => setModal(null)}
           onSave={save}
         />
+      )}
+
+      {modal?.type === 'accounts' && (
+        <AccountsModal onClose={() => setModal(null)} onChanged={load} />
+      )}
+
+      {modal?.type === 'transfer' && (
+        <TransferModal accounts={accounts} onClose={() => setModal(null)} onSaved={load} />
       )}
     </div>
   )
