@@ -190,6 +190,13 @@ def classify_by_name(filename: str, org: str = models.DEFAULT_ORG) -> str | None
     name = (filename or "").lower()
     if name.startswith("~$"):
         return "ignore"  # временный файл Excel
+    # Платёжный календарь — план денег, а не выгрузка 1С. Правило стоит
+    # первым: в таком файле есть колонки «Приход» и «Расход», и по колонкам
+    # он ушёл бы в денежные поступления и расходы как факт.
+    nm = re.sub(r"[_\-\[\]\.]+", " ", name.replace("ё", "е"))
+    if "платежный календар" in nm or "platejniy kalendar" in nm \
+            or "platezhnyy kalendar" in nm or "payment calendar" in nm:
+        return "payment_calendar"
 
     def has(*tokens: str) -> bool:
         return any(t in name for t in tokens)
@@ -531,6 +538,12 @@ def _inbox(db, content, file, fname, org, ledger):
     kind = classify_by_name(filename, org) or sniff_kind(content)
     if kind == "ignore":
         return {"type": "ignore", "status": "skipped", "detail": "Временный файл"}
+    if kind == "payment_calendar":
+        # Плановые платежи — в календарь портала. Повторная отправка того же
+        # файла дублей не создаёт: импорт пропускает уже внесённые платежи.
+        from .payments import import_payments_workbook
+        result = import_payments_workbook(db, content, _robot_user(db).id)
+        return {"type": kind, "status": "imported", **result}
     # Налоговый контур: файлы из налоговой папки Drive (ledger=nal) или с
     # меткой НАЛ в имени грузятся своими импортёрами в отдельную таблицу —
     # автоматом, как и управленка. Тип определяется по колонкам, поэтому

@@ -99,6 +99,11 @@ export const api = {
   createPayment: (body) => request('/payments', { method: 'POST', body }),
   updatePayment: (id, body) => request(`/payments/${id}`, { method: 'PATCH', body }),
   deletePayment: (id) => request(`/payments/${id}`, { method: 'DELETE' }),
+  importPayments: (file) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return request('/payments/import', { method: 'POST', formData: fd })
+  },
 
   // Согласование платежей (заявки)
   approvalsList: (params = {}) => {

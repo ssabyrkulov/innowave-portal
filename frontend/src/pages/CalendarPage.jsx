@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import Calendar from '../components/Calendar'
 import PaymentModal from '../components/PaymentModal'
 import { api } from '../api'
@@ -15,6 +15,8 @@ export default function CalendarPage() {
   const [error, setError] = useState(null)
   // {type:'day', date} — список платежей дня; {type:'form', date, payment} — форма
   const [modal, setModal] = useState(null)
+  const [notice, setNotice] = useState(null)
+  const fileRef = useRef(null)
 
   const dateFrom = toISODate(new Date(year, month, 1))
   const dateTo = toISODate(new Date(year, month + 1, 0))
@@ -65,6 +67,25 @@ export default function CalendarPage() {
     await load()
   }
 
+  // Excel в формате «Движение денег по дням»: Дата, Кому / за что, Приход,
+  // Расход, Статья. Повторная загрузка того же файла дублей не создаёт.
+  async function importFile(e) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setError(null)
+    setNotice(null)
+    try {
+      const r = await api.importPayments(file)
+      setNotice(`Добавлено платежей: ${r.added}` +
+        (r.duplicates ? `, уже были в календаре: ${r.duplicates}` : '') +
+        (r.skipped ? `, строк без даты пропущено: ${r.skipped}` : ''))
+      await load()
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
   async function removePayment(p) {
     if (!confirm(`Удалить платёж «${p.title}»?`)) return
     try {
@@ -96,17 +117,24 @@ export default function CalendarPage() {
             <span className="summary-value">{summary.count}</span>
           </div>
           {can.editPayments && (
-            <button
-              className="btn btn-primary summary-add"
-              onClick={() => setModal({ type: 'form', date: toISODate(new Date()) })}
-            >
-              + Платёж
-            </button>
+            <div className="summary-actions">
+              <input ref={fileRef} type="file" accept=".xlsx,.xlsm" hidden onChange={importFile} />
+              <button className="btn" onClick={() => fileRef.current?.click()}>
+                Импорт из Excel
+              </button>
+              <button
+                className="btn btn-primary"
+                onClick={() => setModal({ type: 'form', date: toISODate(new Date()) })}
+              >
+                + Платёж
+              </button>
+            </div>
           )}
         </div>
       )}
 
       {error && <div className="error">{error}</div>}
+      {notice && <div className="notice">{notice}</div>}
 
       <Calendar
         year={year}

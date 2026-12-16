@@ -1,6 +1,6 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
 from .. import models, schemas
@@ -79,6 +79,120 @@ def create_payment(
     db.commit()
     db.refresh(payment)
     return _serialize(payment)
+
+
+# Колонки Excel платёжного календаря. Формат — как у файла «Движение денег
+# по дням»: дата, кому/за что, приход и расход отдельными колонками, статья.
+# Заголовки ищутся по началу названия, без учёта регистра и пробелов.
+_IMPORT_COLUMNS = {
+    "date": ("дата",),
+    "title": ("комузачто", "назначение", "наименование", "описание"),
+    "incoming": ("приход", "поступление"),
+    "outgoing": ("расход", "списание"),
+    "category": ("статья",),
+    "counterparty": ("контрагент", "кому"),
+    "status": ("статус",),
+    "note": ("примечание", "комментарий"),
+}
+
+
+def _norm(text) -> str:
+    return "".join(ch for ch in str(text or "").lower() if ch.isalnum())
+
+
+def _find_columns(row) -> dict:
+    names = [_norm(c) for c in row]
+    found = {}
+    for key, prefixes in _IMPORT_COLUMNS.items():
+        for i, n in enumerate(names):
+            if n and any(n.startswith(p) for p in prefixes) and i not in found.values():
+                found[key] = i
+                break
+    return found
+
+
+def import_payments_workbook(db: Session, content: bytes, user_id: int) -> dict:
+    """Платежи из Excel в календарь. Каждая строка с датой и суммой —
+    плановый платёж (или оплаченный, если в колонке «Статус» написано
+    «Факт»/«Оплачен»). Строка, которая уже есть в календаре с той же датой,
+    названием, суммой и направлением, второй раз не добавляется — файл
+    можно загружать повторно после правок."""
+    from ..services import xlsx
+    from .tax import _day, _num
+
+    try:
+        wb = xlsx.load_workbook(content)
+    except Exception:
+        raise HTTPException(status_code=400, detail="Не удалось открыть файл Excel")
+    rows, cols = [], {}
+    for ws in wb.worksheets:
+        sheet = list(ws.iter_rows(values_only=True))
+        for i, row in enumerate(sheet[:30]):
+            c = _find_columns(row)
+            if "date" in c and ("incoming" in c or "outgoing" in c):
+                rows, cols = sheet[i + 1:], c
+                break
+        if cols:
+            break
+    wb.close()
+    if not cols:
+        raise HTTPException(
+            status_code=400,
+            detail="Не найдены колонки «Дата» и «Приход»/«Расход»",
+        )
+
+    def cell(row, key):
+        j = cols.get(key)
+        return row[j] if j is not None and j < len(row) else None
+
+    existing = {
+        (p.due_date, p.title, round(float(p.amount), 2), p.direction)
+        for p in db.query(models.Payment).all()
+    }
+    added = duplicates = skipped = 0
+    for row in rows:
+        due = _day(cell(row, "date"))
+        if due is None:
+            skipped += 1 if any(v not in (None, "") for v in row) else 0
+            continue
+        category = str(cell(row, "category") or "").strip() or None
+        title = (str(cell(row, "title") or "").strip() or category
+                 or "Без названия")
+        state = _norm(cell(row, "status"))
+        status_ = (models.Status.paid if state.startswith(("факт", "оплач"))
+                   else models.Status.planned)
+        for key, direction in (("incoming", models.Direction.incoming),
+                               ("outgoing", models.Direction.outgoing)):
+            amount = _num(cell(row, key))
+            if not amount or amount <= 0:
+                continue
+            ident = (due, title, round(amount, 2), direction)
+            if ident in existing:
+                duplicates += 1
+                continue
+            existing.add(ident)
+            db.add(models.Payment(
+                title=title, amount=round(amount, 2), direction=direction,
+                status=status_, due_date=due, category=category,
+                counterparty=str(cell(row, "counterparty") or "").strip() or None,
+                note=str(cell(row, "note") or "").strip() or None,
+                created_by=user_id,
+            ))
+            added += 1
+    db.commit()
+    return {"added": added, "duplicates": duplicates, "skipped": skipped}
+
+
+@router.post("/import")
+def import_payments(
+    file: UploadFile,
+    db: Session = Depends(get_db),
+    current: models.User = Depends(can_edit),
+):
+    if not file.filename or not file.filename.lower().endswith((".xlsx", ".xlsm")):
+        raise HTTPException(status_code=400, detail="Ожидается файл Excel (.xlsx)")
+    content = file.file.read()  # синхронно: разбор не держит цикл событий
+    return import_payments_workbook(db, content, current.id)
 
 
 @router.patch("/{payment_id}", response_model=schemas.PaymentOut)
