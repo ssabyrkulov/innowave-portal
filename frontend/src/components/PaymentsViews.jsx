@@ -278,7 +278,7 @@ const HORIZONS = [30, 60, 90, 180]
 const START_KEY = 'cash-forecast-start'
 const HORIZON_KEY = 'cash-forecast-horizon'
 
-export function CashForecast({ payments, accounts = [] }) {
+export function CashForecast({ payments, accounts = [], canEdit = false, onMarkPaid, onEdit, onDelete }) {
   const todayISO = toISODate(new Date())
   const [snapshot, setSnapshot] = useState(null)
   const [manualStart, setManualStart] = useState(() => readLocal(START_KEY, ''))
@@ -421,9 +421,39 @@ export function CashForecast({ payments, accounts = [] }) {
             {formatMoney(model.overdueSum)}) как сегодняшние
           </label>
           <span className="pv-sub">
-            Это платежи с прошедшей датой, не отмеченные оплаченными. Если они уже прошли — отметьте
-            их во вкладке «Список», и прогноз станет точнее.
+            Платежи с прошедшей датой, которые не отмечены оплаченными. Прошёл — «✓ Оплачен». Ещё
+            предстоит — ✎ и новая дата. Тестовый или ошибочный — 🗑.
           </span>
+          <div className="pv-overdue">
+            {[...model.overdue]
+              .sort((a, b) => a.due_date.localeCompare(b.due_date))
+              .map((p) => (
+                <div key={p.id} className="tr-li">
+                  <span className="tr-li-date neg">{formatDateRu(p.due_date)}</span>
+                  <span className="tr-li-title">
+                    {p.title}
+                    {p.counterparty ? <span className="pv-sub"> · {p.counterparty}</span> : null}
+                  </span>
+                  <span className={`tr-li-amt ${p.direction === 'incoming' ? 'pos' : 'neg'}`}>
+                    {p.direction === 'incoming' ? '+' : '−'}
+                    {formatMoney(p.amount, p.currency === 'KGS' ? false : p.currency)}
+                  </span>
+                  {canEdit && (
+                    <span className="nowrap pv-actions">
+                      <button className="btn btn-sm" onClick={() => onMarkPaid(p)}>
+                        ✓ Оплачен
+                      </button>
+                      <button className="btn btn-sm" title="Изменить дату или сумму" onClick={() => onEdit(p)}>
+                        ✎
+                      </button>
+                      <button className="btn btn-sm btn-danger" title="Удалить" onClick={() => onDelete(p)}>
+                        🗑
+                      </button>
+                    </span>
+                  )}
+                </div>
+              ))}
+          </div>
         </div>
       )}
       {model.foreign.length > 0 && (

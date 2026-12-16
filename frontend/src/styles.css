@@ -3631,3 +3631,5 @@ th.num .th-sort { justify-content: flex-end; }
 .pv-dot { fill: var(--text); }
 .pv-dot-neg { fill: var(--out); }
 .pv-chart-tip { min-height: 38px; }
+.pv-overdue { margin-top: 6px; max-height: 320px; overflow-y: auto; }
+.pv-overdue .tr-li-date { width: 82px; }

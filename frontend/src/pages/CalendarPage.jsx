@@ -246,7 +246,16 @@ export default function CalendarPage() {
         />
       )}
 
-      {allPayments && view === 'forecast' && <CashForecast payments={allPayments} accounts={accounts} />}
+      {allPayments && view === 'forecast' && (
+        <CashForecast
+          payments={allPayments}
+          accounts={accounts}
+          canEdit={can.editPayments}
+          onMarkPaid={markPaid}
+          onEdit={(p) => setModal({ type: 'form', date: p.due_date, payment: p })}
+          onDelete={removePayment}
+        />
+      )}
       {allPayments && view === 'budget' && <BudgetView payments={allPayments} />}
       {allPayments && view === 'history' && <HistoryView payments={allPayments} accounts={accounts} />}
 
