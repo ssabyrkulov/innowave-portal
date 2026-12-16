@@ -1,0 +1,539 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { api } from '../api'
+import { STATUS_LABELS, formatDateRu, formatMoney, toISODate } from '../utils'
+
+// Платёж с наступившей датой, который так и не отметили оплаченным, —
+// фактически просрочен, даже если в базе у него статус «план».
+export function effectiveStatus(p, todayISO) {
+  if (p.status === 'planned' && p.due_date < todayISO) return 'overdue'
+  return p.status
+}
+
+function addDays(iso, n) {
+  const [y, m, d] = iso.split('-').map(Number)
+  return toISODate(new Date(y, m - 1, d + n))
+}
+
+function readLocal(key, fallback) {
+  try {
+    const v = localStorage.getItem(key)
+    return v == null ? fallback : v
+  } catch {
+    return fallback
+  }
+}
+
+function writeLocal(key, value) {
+  try {
+    if (value == null) localStorage.removeItem(key)
+    else localStorage.setItem(key, value)
+  } catch {
+    /* приватный режим — просто не запоминаем */
+  }
+}
+
+const sign = (p) => (p.direction === 'incoming' ? 1 : -1)
+
+// ---------------------------------------------------------------- Список
+
+const LIST_FILTERS = [
+  { key: 'upcoming', label: 'Предстоящие' },
+  { key: 'overdue', label: 'Просроченные' },
+  { key: 'paid', label: 'Оплаченные' },
+  { key: 'all', label: 'Все' },
+]
+
+export function PaymentsList({ payments, canEdit, onEdit, onDelete, onMarkPaid }) {
+  const todayISO = toISODate(new Date())
+  const [filter, setFilter] = useState('upcoming')
+  const [direction, setDirection] = useState('all')
+  const [query, setQuery] = useState('')
+
+  const counts = useMemo(() => {
+    const c = { upcoming: 0, overdue: 0, paid: 0, all: payments.length }
+    for (const p of payments) {
+      const st = effectiveStatus(p, todayISO)
+      if (st === 'overdue') c.overdue++
+      else if (st === 'paid') c.paid++
+      else c.upcoming++
+    }
+    return c
+  }, [payments, todayISO])
+
+  const rows = useMemo(() => {
+    const q = query.trim().toLowerCase()
+    const list = payments.filter((p) => {
+      const st = effectiveStatus(p, todayISO)
+      if (filter === 'upcoming' && st !== 'planned') return false
+      if (filter === 'overdue' && st !== 'overdue') return false
+      if (filter === 'paid' && st !== 'paid') return false
+      if (direction !== 'all' && p.direction !== direction) return false
+      if (q) {
+        const hay = `${p.title} ${p.counterparty || ''} ${p.category || ''} ${p.note || ''}`
+        if (!hay.toLowerCase().includes(q)) return false
+      }
+      return true
+    })
+    // Оплаченные интереснее с конца, остальные — по ближайшей дате.
+    list.sort((a, b) =>
+      filter === 'paid'
+        ? b.due_date.localeCompare(a.due_date)
+        : a.due_date.localeCompare(b.due_date)
+    )
+    return list
+  }, [payments, filter, direction, query, todayISO])
+
+  const totIn = rows.filter((p) => p.direction === 'incoming').reduce((s, p) => s + Number(p.amount), 0)
+  const totOut = rows.filter((p) => p.direction === 'outgoing').reduce((s, p) => s + Number(p.amount), 0)
+
+  return (
+    <div className="pv">
+      <div className="pv-toolbar">
+        <div className="pv-seg">
+          {LIST_FILTERS.map((f) => (
+            <button
+              key={f.key}
+              className={`pv-seg-btn ${filter === f.key ? 'active' : ''} ${
+                f.key === 'overdue' && counts.overdue ? 'pv-seg-alert' : ''
+              }`}
+              onClick={() => setFilter(f.key)}
+            >
+              {f.label} <span className="pv-count">{counts[f.key]}</span>
+            </button>
+          ))}
+        </div>
+        <select value={direction} onChange={(e) => setDirection(e.target.value)}>
+          <option value="all">Приход и расход</option>
+          <option value="incoming">Только приход</option>
+          <option value="outgoing">Только расход</option>
+        </select>
+        <input
+          className="pv-search"
+          placeholder="Поиск: название, контрагент, статья"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </div>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Дата</th>
+              <th>Платёж</th>
+              <th>Статья</th>
+              <th className="num">Приход</th>
+              <th className="num">Расход</th>
+              <th>Статус</th>
+              {canEdit && <th />}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.length === 0 && (
+              <tr>
+                <td colSpan={canEdit ? 7 : 6} className="muted center">
+                  Платежей нет
+                </td>
+              </tr>
+            )}
+            {rows.map((p) => {
+              const st = effectiveStatus(p, todayISO)
+              const cur = p.currency === 'KGS' ? false : p.currency
+              return (
+                <tr key={p.id} className={st === 'overdue' ? 'pv-row-overdue' : ''}>
+                  <td className="nowrap">{formatDateRu(p.due_date)}</td>
+                  <td>
+                    <div className="pv-title">{p.title}</div>
+                    {(p.counterparty || p.note) && (
+                      <div className="pv-sub">
+                        {[p.counterparty, p.note].filter(Boolean).join(' · ')}
+                      </div>
+                    )}
+                  </td>
+                  <td className="pv-sub">{p.category || '—'}</td>
+                  <td className="num pos">
+                    {p.direction === 'incoming' ? formatMoney(p.amount, cur) : ''}
+                  </td>
+                  <td className="num neg">
+                    {p.direction === 'outgoing' ? formatMoney(p.amount, cur) : ''}
+                  </td>
+                  <td>
+                    <span className={`badge badge-${st}`}>{STATUS_LABELS[st]}</span>
+                  </td>
+                  {canEdit && (
+                    <td className="nowrap pv-actions">
+                      {st !== 'paid' && (
+                        <button
+                          className="btn btn-sm"
+                          title="Отметить оплаченным"
+                          onClick={() => onMarkPaid(p)}
+                        >
+                          ✓ Оплачен
+                        </button>
+                      )}
+                      <button className="btn btn-sm" title="Изменить" onClick={() => onEdit(p)}>
+                        ✎
+                      </button>
+                      <button
+                        className="btn btn-sm btn-danger"
+                        title="Удалить"
+                        onClick={() => onDelete(p)}
+                      >
+                        🗑
+                      </button>
+                    </td>
+                  )}
+                </tr>
+              )
+            })}
+          </tbody>
+          {rows.length > 0 && (
+            <tfoot>
+              <tr>
+                <td colSpan={3}>Итого: {rows.length}</td>
+                <td className="num pos">{formatMoney(totIn, false)}</td>
+                <td className="num neg">{formatMoney(totOut, false)}</td>
+                <td colSpan={canEdit ? 2 : 1}>
+                  Сальдо: <b>{formatMoney(totIn - totOut, false)}</b>
+                </td>
+              </tr>
+            </tfoot>
+          )}
+        </table>
+      </div>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- Прогноз
+
+const HORIZONS = [30, 60, 90, 180]
+const START_KEY = 'cash-forecast-start'
+const HORIZON_KEY = 'cash-forecast-horizon'
+
+export function CashForecast({ payments }) {
+  const todayISO = toISODate(new Date())
+  const [snapshot, setSnapshot] = useState(null)
+  const [manualStart, setManualStart] = useState(() => readLocal(START_KEY, ''))
+  const [horizon, setHorizon] = useState(() => Number(readLocal(HORIZON_KEY, 60)) || 60)
+  const [withOverdue, setWithOverdue] = useState(true)
+
+  useEffect(() => {
+    api.cashBalances().then(setSnapshot).catch(() => setSnapshot(null))
+  }, [])
+
+  const manual = manualStart !== '' && !Number.isNaN(Number(manualStart))
+  const start = manual ? Number(manualStart) : Number(snapshot?.total || 0)
+  const endISO = addDays(todayISO, horizon - 1)
+
+  const model = useMemo(() => {
+    const planned = payments.filter((p) => p.status !== 'paid')
+    const foreign = planned.filter((p) => p.currency && p.currency !== 'KGS')
+    const kgs = planned.filter((p) => !p.currency || p.currency === 'KGS')
+    const overdue = kgs.filter((p) => p.due_date < todayISO)
+    const inHorizon = kgs.filter((p) => p.due_date >= todayISO && p.due_date <= endISO)
+
+    // Просроченное не исчезает: если его ещё не оплатили/не получили,
+    // считаем, что оно случится сегодня.
+    const byDay = {}
+    const put = (iso, p) => (byDay[iso] ||= []).push(p)
+    if (withOverdue) overdue.forEach((p) => put(todayISO, p))
+    inHorizon.forEach((p) => put(p.due_date, p))
+
+    const days = []
+    let bal = start
+    let min = { value: start, date: todayISO }
+    let gap = null
+    let totIn = 0
+    let totOut = 0
+    for (let i = 0; i < horizon; i++) {
+      const iso = addDays(todayISO, i)
+      const ops = byDay[iso] || []
+      let dIn = 0
+      let dOut = 0
+      for (const p of ops) {
+        if (p.direction === 'incoming') dIn += Number(p.amount)
+        else dOut += Number(p.amount)
+      }
+      bal += dIn - dOut
+      totIn += dIn
+      totOut += dOut
+      if (bal < min.value) min = { value: bal, date: iso }
+      if (!gap && bal < 0) gap = { date: iso, value: bal }
+      days.push({ iso, ops, dIn, dOut, bal })
+    }
+    const overdueSum = overdue.reduce((s, p) => s + sign(p) * Number(p.amount), 0)
+    return { days, min, gap, totIn, totOut, end: bal, overdue, overdueSum, foreign }
+  }, [payments, todayISO, endISO, horizon, start, withOverdue])
+
+  function changeStart(v) {
+    setManualStart(v)
+    writeLocal(START_KEY, v === '' ? null : v)
+  }
+  function changeHorizon(v) {
+    setHorizon(v)
+    writeLocal(HORIZON_KEY, String(v))
+  }
+
+  const opDays = model.days.filter((d) => d.ops.length)
+
+  return (
+    <div className="pv">
+      <div className="pv-toolbar">
+        <label className="pv-start">
+          Остаток на сегодня, сом
+          <input
+            type="number"
+            step="any"
+            placeholder={snapshot ? String(Math.round(snapshot.total)) : '0'}
+            value={manualStart}
+            onChange={(e) => changeStart(e.target.value)}
+          />
+        </label>
+        <span className="pv-sub">
+          {manual ? (
+            <>
+              введён вручную ·{' '}
+              <button className="link-btn" onClick={() => changeStart('')}>
+                взять из 1С
+              </button>
+            </>
+          ) : snapshot?.updated_at ? (
+            `деньги на счетах и в кассах по 1С на ${formatDateRu(snapshot.updated_at)}`
+          ) : (
+            'остатков из 1С нет — введите сумму вручную'
+          )}
+        </span>
+        <div className="pv-seg pv-right">
+          {HORIZONS.map((h) => (
+            <button
+              key={h}
+              className={`pv-seg-btn ${horizon === h ? 'active' : ''}`}
+              onClick={() => changeHorizon(h)}
+            >
+              {h} дн.
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="summary-bar pv-kpis">
+        <Kpi label="Старт" value={formatMoney(start, false)} />
+        <Kpi label={`Поступит за ${horizon} дн.`} value={formatMoney(model.totIn, false)} cls="summary-in" />
+        <Kpi label={`Спишется за ${horizon} дн.`} value={formatMoney(model.totOut, false)} cls="summary-out" />
+        <Kpi
+          label={`Остаток на ${formatDateRu(endISO)}`}
+          value={formatMoney(model.end, false)}
+          cls={model.end < 0 ? 'summary-out' : ''}
+        />
+        <Kpi
+          label="Минимальный остаток"
+          value={formatMoney(model.min.value, false)}
+          sub={formatDateRu(model.min.date)}
+          cls={model.min.value < 0 ? 'summary-out' : ''}
+        />
+        <Kpi
+          label="Первый кассовый разрыв"
+          value={model.gap ? formatDateRu(model.gap.date) : 'нет'}
+          sub={model.gap ? `не хватит ${formatMoney(-model.gap.value, false)} сом` : 'денег хватает'}
+          cls={model.gap ? 'summary-out pv-kpi-alert' : 'summary-in'}
+        />
+      </div>
+
+      {model.overdue.length > 0 && (
+        <div className="pv-note">
+          <label>
+            <input
+              type="checkbox"
+              checked={withOverdue}
+              onChange={(e) => setWithOverdue(e.target.checked)}
+            />{' '}
+            Учитывать просроченные ({model.overdue.length} шт., сальдо{' '}
+            {formatMoney(model.overdueSum)}) как сегодняшние
+          </label>
+          <span className="pv-sub">
+            Это платежи с прошедшей датой, не отмеченные оплаченными. Если они уже прошли — отметьте
+            их во вкладке «Список», и прогноз станет точнее.
+          </span>
+        </div>
+      )}
+      {model.foreign.length > 0 && (
+        <div className="pv-note pv-sub">
+          Не учтены {model.foreign.length} плановых платежей в валюте — прогноз только в сомах.
+        </div>
+      )}
+
+      <ForecastChart days={model.days} />
+
+      <h3 className="pv-h">Движение по дням</h3>
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Дата</th>
+              <th>Платежи</th>
+              <th className="num">Приход</th>
+              <th className="num">Расход</th>
+              <th className="num">Остаток на конец дня</th>
+            </tr>
+          </thead>
+          <tbody>
+            {opDays.length === 0 && (
+              <tr>
+                <td colSpan={5} className="muted center">
+                  В горизонте нет запланированных платежей
+                </td>
+              </tr>
+            )}
+            {opDays.map((d) => (
+              <tr key={d.iso} className={d.bal < 0 ? 'pv-row-overdue' : ''}>
+                <td className="nowrap">{formatDateRu(d.iso)}</td>
+                <td>
+                  {d.ops.map((p) => (
+                    <div key={p.id} className="pv-op">
+                      <span className={p.direction === 'incoming' ? 'pos' : 'neg'}>
+                        {p.direction === 'incoming' ? '▲' : '▼'}
+                      </span>{' '}
+                      {p.title}
+                      {p.due_date < todayISO && (
+                        <span className="pv-late"> · просрочен с {formatDateRu(p.due_date)}</span>
+                      )}
+                      <span className="pv-op-amt">{formatMoney(p.amount, false)}</span>
+                    </div>
+                  ))}
+                </td>
+                <td className="num pos">{d.dIn ? formatMoney(d.dIn, false) : ''}</td>
+                <td className="num neg">{d.dOut ? formatMoney(d.dOut, false) : ''}</td>
+                <td className={`num ${d.bal < 0 ? 'neg' : ''}`}>
+                  <b>{formatMoney(d.bal, false)}</b>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  )
+}
+
+function Kpi({ label, value, sub, cls = '' }) {
+  return (
+    <div className={`summary-card ${cls}`}>
+      <span className="summary-label">{label}</span>
+      <span className="summary-value">{value}</span>
+      {sub && <span className="pv-sub">{sub}</span>}
+    </div>
+  )
+}
+
+function shortMoney(v) {
+  const a = Math.abs(v)
+  if (a < 0.5) return '0'
+  if (a >= 1e6) return `${(v / 1e6).toFixed(a >= 1e7 ? 0 : 1)} млн`
+  if (a >= 1e3) return `${Math.round(v / 1e3)} тыс`
+  return String(Math.round(v))
+}
+
+// Ступенчатый график остатка: каждый день — горизонтальная полка.
+function ForecastChart({ days }) {
+  const ref = useRef(null)
+  const [hover, setHover] = useState(null)
+  if (!days.length) return null
+
+  const W = 1000
+  const H = 260
+  const padL = 64
+  const padR = 12
+  const padT = 14
+  const padB = 28
+  const vals = days.map((d) => d.bal)
+  let lo = Math.min(0, ...vals)
+  let hi = Math.max(0, ...vals)
+  if (hi === lo) hi = lo + 1
+  const span = hi - lo
+  lo -= span * 0.05
+  hi += span * 0.08
+  const n = days.length
+  const x = (i) => padL + ((W - padL - padR) * i) / n
+  const y = (v) => padT + ((H - padT - padB) * (hi - v)) / (hi - lo)
+  const y0 = y(0)
+
+  let line = `M ${x(0)} ${y(days[0].bal)}`
+  days.forEach((d, i) => {
+    if (i > 0) line += ` L ${x(i)} ${y(d.bal)}`
+    line += ` L ${x(i + 1)} ${y(d.bal)}`
+  })
+  const area = `${line} L ${x(n)} ${y0} L ${x(0)} ${y0} Z`
+
+  // «Круглый» шаг сетки (1/2/5 × 10^n), чтобы ноль и подписи были ровными.
+  const raw = (hi - lo) / 6
+  const mag = 10 ** Math.floor(Math.log10(raw))
+  const tickStep = [1, 2, 5, 10].map((k) => k * mag).find((v) => v >= raw)
+  const ticks = []
+  for (let t = Math.ceil(lo / tickStep) * tickStep; t <= hi; t += tickStep) ticks.push(t)
+  const step = Math.max(1, Math.round(n / 8))
+  const dateTicks = days.map((d, i) => ({ d, i })).filter(({ i }) => i % step === 0)
+
+  function move(e) {
+    const r = ref.current.getBoundingClientRect()
+    const px = ((e.clientX - r.left) / r.width) * W
+    const i = Math.floor(((px - padL) / (W - padL - padR)) * n)
+    setHover(i >= 0 && i < n ? i : null)
+  }
+
+  const h = hover != null ? days[hover] : null
+
+  return (
+    <div className="pv-chart">
+      <div className="pv-chart-tip">
+        {h ? (
+          <>
+            <b>{formatDateRu(h.iso)}</b> · остаток{' '}
+            <b className={h.bal < 0 ? 'neg' : ''}>{formatMoney(h.bal)}</b>
+            {h.dIn ? <span className="pos"> · +{formatMoney(h.dIn, false)}</span> : null}
+            {h.dOut ? <span className="neg"> · −{formatMoney(h.dOut, false)}</span> : null}
+          </>
+        ) : (
+          <span className="pv-sub">Наведите на график, чтобы увидеть остаток на день</span>
+        )}
+      </div>
+      <svg
+        ref={ref}
+        viewBox={`0 0 ${W} ${H}`}
+        onMouseMove={move}
+        onMouseLeave={() => setHover(null)}
+        role="img"
+        aria-label="Прогноз остатка денег по дням"
+      >
+        <defs>
+          <clipPath id="pv-above">
+            <rect x="0" y="0" width={W} height={y0} />
+          </clipPath>
+          <clipPath id="pv-below">
+            <rect x="0" y={y0} width={W} height={H - y0} />
+          </clipPath>
+        </defs>
+        {ticks.map((t, k) => (
+          <g key={k}>
+            <line x1={padL} x2={W - padR} y1={y(t)} y2={y(t)} className="pv-grid" />
+            <text x={padL - 8} y={y(t) + 4} className="pv-axis" textAnchor="end">
+              {shortMoney(t)}
+            </text>
+          </g>
+        ))}
+        <path d={area} className="pv-area" clipPath="url(#pv-above)" />
+        <path d={area} className="pv-area-neg" clipPath="url(#pv-below)" />
+        <path d={line} className="pv-line" fill="none" />
+        <line x1={padL} x2={W - padR} y1={y0} y2={y0} className="pv-zero" />
+        {dateTicks.map(({ d, i }) => (
+          <text key={d.iso} x={x(i)} y={H - 8} className="pv-axis" textAnchor="start">
+            {d.iso.slice(8, 10)}.{d.iso.slice(5, 7)}
+          </text>
+        ))}
+        {h && (
+          <line x1={x(hover + 0.5)} x2={x(hover + 0.5)} y1={padT} y2={H - padB} className="pv-cursor" />
+        )}
+      </svg>
+    </div>
+  )
+}

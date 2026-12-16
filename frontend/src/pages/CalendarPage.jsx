@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import Calendar from '../components/Calendar'
 import PaymentModal from '../components/PaymentModal'
+import { CashForecast, PaymentsList } from '../components/PaymentsViews'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { DIRECTION_LABELS, STATUS_LABELS, formatMoney, toISODate } from '../utils'
@@ -17,6 +18,24 @@ export default function CalendarPage() {
   const [modal, setModal] = useState(null)
   const [notice, setNotice] = useState(null)
   const fileRef = useRef(null)
+  const [view, setView] = useState(() => {
+    try {
+      return localStorage.getItem('payments-view') || 'calendar'
+    } catch {
+      return 'calendar'
+    }
+  })
+  // Все платежи без фильтра по месяцу — для списка и прогноза.
+  const [allPayments, setAllPayments] = useState(null)
+
+  function switchView(v) {
+    setView(v)
+    try {
+      localStorage.setItem('payments-view', v)
+    } catch {
+      /* не запоминаем */
+    }
+  }
 
   const dateFrom = toISODate(new Date(year, month, 1))
   const dateTo = toISODate(new Date(year, month + 1, 0))
@@ -30,6 +49,23 @@ export default function CalendarPage() {
       ])
       setPayments(p)
       setSummary(s)
+      if (view !== 'calendar' || allPayments) setAllPayments(await api.listPayments())
+    } catch (err) {
+      setError(err.message)
+    }
+  }
+
+  useEffect(() => {
+    if (view !== 'calendar' && !allPayments) {
+      api.listPayments().then(setAllPayments).catch((err) => setError(err.message))
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view])
+
+  async function markPaid(p) {
+    try {
+      await api.updatePayment(p.id, { status: 'paid' })
+      await load()
     } catch (err) {
       setError(err.message)
     }
@@ -100,6 +136,7 @@ export default function CalendarPage() {
     <div>
       {summary && (
         <div className="summary-bar">
+          {view === 'calendar' && (<>
           <div className="summary-card summary-in">
             <span className="summary-label">Поступления</span>
             <span className="summary-value">{formatMoney(summary.incoming_total)}</span>
@@ -116,6 +153,7 @@ export default function CalendarPage() {
             <span className="summary-label">Платежей</span>
             <span className="summary-value">{summary.count}</span>
           </div>
+          </>)}
           {can.editPayments && (
             <div className="summary-actions">
               <input ref={fileRef} type="file" accept=".xlsx,.xlsm" hidden onChange={importFile} />
@@ -136,15 +174,47 @@ export default function CalendarPage() {
       {error && <div className="error">{error}</div>}
       {notice && <div className="notice">{notice}</div>}
 
-      <Calendar
-        year={year}
-        month={month}
-        payments={payments}
-        onPrev={prev}
-        onNext={next}
-        onToday={today}
-        onDayClick={onDayClick}
-      />
+      <div className="ops-tabs">
+        {[
+          ['calendar', 'Календарь'],
+          ['list', 'Список'],
+          ['forecast', 'Прогноз остатка'],
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            className={`ops-tab ${view === key ? 'active' : ''}`}
+            onClick={() => switchView(key)}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      {view === 'calendar' && (
+        <Calendar
+          year={year}
+          month={month}
+          payments={payments}
+          onPrev={prev}
+          onNext={next}
+          onToday={today}
+          onDayClick={onDayClick}
+        />
+      )}
+
+      {view !== 'calendar' && !allPayments && <div className="muted center">Загрузка…</div>}
+
+      {view === 'list' && allPayments && (
+        <PaymentsList
+          payments={allPayments}
+          canEdit={can.editPayments}
+          onEdit={(p) => setModal({ type: 'form', date: p.due_date, payment: p })}
+          onDelete={removePayment}
+          onMarkPaid={markPaid}
+        />
+      )}
+
+      {view === 'forecast' && allPayments && <CashForecast payments={allPayments} />}
 
       {modal?.type === 'day' && (
         <DayModal

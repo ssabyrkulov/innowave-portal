@@ -99,6 +99,7 @@ export const api = {
   createPayment: (body) => request('/payments', { method: 'POST', body }),
   updatePayment: (id, body) => request(`/payments/${id}`, { method: 'PATCH', body }),
   deletePayment: (id) => request(`/payments/${id}`, { method: 'DELETE' }),
+  cashBalances: () => request('/balances/cash'),
   importPayments: (file) => {
     const fd = new FormData()
     fd.append('file', file)

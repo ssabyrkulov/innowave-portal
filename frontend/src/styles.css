@@ -3455,3 +3455,98 @@ th.num .th-sort { justify-content: flex-end; }
   .pj-tiles .pj-tile:last-child { grid-column: auto; }
   .pj-mark, .pj-card-status { grid-template-columns: 1fr; }
 }
+
+/* ---------- Платёжный календарь: список и прогноз ---------- */
+.pv-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+.pv-seg {
+  display: inline-flex;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 3px;
+  gap: 2px;
+}
+.pv-seg-btn {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 6px 11px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.pv-seg-btn.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+.pv-seg-alert .pv-count { background: var(--out-soft); color: var(--out); }
+.pv-count {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 5px;
+  margin-left: 3px;
+  border-radius: 9px;
+  background: var(--border);
+  font-size: 11px;
+  text-align: center;
+}
+.pv-right { margin-left: auto; }
+.pv-search { min-width: 240px; flex: 1; max-width: 360px; }
+.pv-title { font-weight: 600; }
+.pv-sub { color: var(--faint); font-size: 12px; }
+.pv-actions { text-align: right; }
+.pv-actions .btn + .btn { margin-left: 4px; }
+.pv-row-overdue td { background: var(--out-soft); }
+.pv .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pv .nowrap { white-space: nowrap; }
+.pv tfoot td { font-weight: 600; border-top: 2px solid var(--border-strong); }
+.pv-start { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 600; }
+.pv-start input { width: 150px; }
+.link-btn {
+  border: 0; background: none; padding: 0; font: inherit;
+  color: var(--primary-dark); text-decoration: underline; cursor: pointer;
+}
+.pv-kpis .summary-card { flex: 1 1 150px; min-width: 150px; }
+.pv-kpis .summary-value { font-size: 18px; }
+.pv-kpi-alert { box-shadow: inset 0 0 0 1.5px var(--out), var(--shadow); }
+.pv-note {
+  display: flex; flex-direction: column; gap: 4px;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--r-sm); padding: 10px 14px; margin-bottom: 12px; font-size: 13px;
+}
+.pv-chart {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-lg);
+  padding: 12px 14px 6px;
+  margin-bottom: 20px;
+  box-shadow: var(--shadow);
+}
+.pv-chart svg { display: block; width: 100%; height: auto; cursor: crosshair; }
+.pv-chart-tip { font-size: 13px; min-height: 20px; margin-bottom: 6px; }
+.pv-grid { stroke: var(--border); stroke-width: 1; }
+.pv-axis { fill: var(--faint); font-size: 11px; }
+.pv-zero { stroke: var(--out); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.pv-line { stroke: var(--text); stroke-width: 2; }
+.pv-area { fill: var(--in-soft); }
+.pv-area-neg { fill: var(--out-soft); }
+.pv-cursor { stroke: var(--faint); stroke-width: 1; }
+.pv-h { margin: 6px 0 10px; font-size: 16px; }
+.pv-op { display: flex; gap: 6px; font-size: 13px; line-height: 1.5; }
+.pv-op-amt { margin-left: auto; padding-left: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pv-late { color: var(--out); font-size: 12px; }
+
+@media (max-width: 700px) {
+  .pv-right { margin-left: 0; }
+  .pv-search { min-width: 0; max-width: none; width: 100%; }
+  .pv-start input { width: 120px; }
+}
+.pv-note label { display: flex; flex-direction: row; justify-content: flex-start; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.pv-note input[type='checkbox'] { width: auto; margin: 0; }
+.pv-kpis .summary-value { white-space: nowrap; }
