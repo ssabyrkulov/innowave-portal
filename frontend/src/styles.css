@@ -701,6 +701,20 @@ select:disabled {
 
 .chip-arrow {
   font-size: 8.5px;
+  flex-shrink: 0;
+}
+
+/* Название платежа сжимается с многоточием, сумма всегда видна целиком. */
+.chip-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 500;
+}
+
+.chip-amount {
+  flex-shrink: 0;
 }
 
 /* ---------- Страницы и таблицы ---------- */
