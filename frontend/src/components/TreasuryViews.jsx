@@ -40,6 +40,12 @@ export function AccountCards({ accounts, onManage, canEdit }) {
           <div className={`tr-acc-bal ${a.balance < 0 ? 'neg' : ''}`}>
             {formatMoney(a.balance, a.currency === 'KGS' ? 'сом' : a.currency)}
           </div>
+          {a.currency !== 'KGS' && (
+            <div className="tr-acc-sub">
+              ≈ {formatMoney(Math.round(a.balance_kgs), 'сом')} по курсу {a.rate}
+              {a.rate_source === 'примерный' && <span className="neg"> (примерный — укажите курс)</span>}
+            </div>
+          )}
           <div className="tr-acc-sub">
             нач. {money(a.opening_balance)} на {formatDateRu(a.opening_date)}
             {a.paid_in ? <span className="pos"> · +{money(a.paid_in)}</span> : null}
@@ -49,7 +55,10 @@ export function AccountCards({ accounts, onManage, canEdit }) {
       ))}
       <div className="tr-acc tr-acc-total">
         <div className="tr-acc-name">Итого на счетах</div>
-        <div className={`tr-acc-bal ${total < 0 ? 'neg' : ''}`}>{formatMoney(total, 'сом')}</div>
+        <div className={`tr-acc-bal ${total < 0 ? 'neg' : ''}`}>{formatMoney(Math.round(total), 'сом')}</div>
+        {accounts.some((a) => a.currency !== 'KGS') && (
+          <div className="tr-acc-sub">валютные счета — в сомах по курсу</div>
+        )}
         {canEdit && (
           <button className="link-btn tr-acc-sub" onClick={onManage}>
             Счета и начальные остатки
@@ -67,6 +76,7 @@ const NEW_ACCOUNT = {
   currency: 'KGS',
   opening_balance: '',
   opening_date: toISODate(new Date()),
+  rate: '',
 }
 
 export function AccountsModal({ onClose, onChanged }) {
@@ -97,6 +107,7 @@ export function AccountsModal({ onClose, onChanged }) {
       currency: form.currency,
       opening_balance: String(form.opening_balance || 0),
       opening_date: form.opening_date,
+      rate: form.currency !== 'KGS' && form.rate ? String(form.rate) : null,
     }
     try {
       if (form.id) await api.updateAccount(form.id, body)
@@ -198,6 +209,18 @@ export function AccountsModal({ onClose, onChanged }) {
                 />
               </label>
             </div>
+            {form.currency !== 'KGS' && (
+              <label>
+                Курс к сому (для «Итого» и прогноза)
+                <input
+                  type="number"
+                  step="0.0001"
+                  value={form.rate}
+                  onChange={(e) => set('rate', e.target.value)}
+                  placeholder="например, 87.45"
+                />
+              </label>
+            )}
             <div className="modal-actions">
               <button type="button" className="btn btn-ghost" onClick={() => setForm(null)}>
                 Отмена
@@ -221,6 +244,7 @@ export function AccountsModal({ onClose, onChanged }) {
                   <th className="num">Начальный</th>
                   <th>На дату</th>
                   <th className="num">Сейчас</th>
+                  <th className="num">В сомах</th>
                   <th />
                 </tr>
               </thead>
@@ -236,6 +260,14 @@ export function AccountsModal({ onClose, onChanged }) {
                     <td className="num">
                       <b>{money(a.balance)}</b>
                     </td>
+                    <td className="num">
+                      {a.currency === 'KGS' ? '' : (
+                        <>
+                          {money(a.balance_kgs)}
+                          <div className="pv-sub">курс {a.rate} · {a.rate_source}</div>
+                        </>
+                      )}
+                    </td>
                     <td className="nowrap pv-actions">
                       <button
                         className="btn btn-sm"
@@ -243,6 +275,7 @@ export function AccountsModal({ onClose, onChanged }) {
                           setForm({
                             ...a,
                             opening_balance: String(a.opening_balance),
+                            rate: a.manual_rate != null ? String(a.manual_rate) : '',
                           })
                         }
                       >
@@ -430,7 +463,7 @@ export function Overview({ payments, accounts, canEdit, onMarkPaid, onOpen }) {
       <div className="summary-bar pv-kpis">
         <div className="summary-card">
           <span className="summary-label">Деньги сейчас</span>
-          <span className="summary-value">{d.start != null ? money(d.start) : '—'}</span>
+          <span className="summary-value">{d.start != null ? money(Math.round(d.start)) : '—'}</span>
           <span className="pv-sub">{d.start != null ? 'по счетам и кассам' : 'заведите счета'}</span>
         </div>
         <button className={`summary-card tr-kpi-btn ${d.overdue.length ? 'pv-kpi-alert' : ''}`} onClick={() => onOpen('list')}>
