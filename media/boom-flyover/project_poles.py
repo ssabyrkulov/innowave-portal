@@ -10,7 +10,7 @@ GES = f"ges-{SHOT}.json"  # экспорт 3D Tracking Data (JSON) из Earth St
 GES = json.load(open(GES))["cameraFrames"] if os.path.exists(GES) else None
 VFOV = GES[0]["fovVertical"] if GES else 20.0
 SPACING, SIDE, POLE_H = 25, -2.5, 12    # шаг опор, отступ от оси дороги (0 = по разделительной), высота опоры (м)
-ARM, LAMP_H, POOL = 3.5, 11.5, 5.0  # вылет консолей и высота двух светильников, центр светового пятна от оси (м)
+ARM, LAMP_H, POOL = 1.5, 11.5, 5.0  # вылет консолей и высота двух светильников, центр светового пятна от оси (м)
 INNER, OUTER = 0.8, 10.0            # освещаемая проезжая часть: от разделительной до края, с каждой стороны (м)
 PANEL_W, PANEL_H, PANEL_TILT = 2.0, 1.1, 40  # солнечная панель над мачтой, наклон на юг
 WAVE_START, WAVE_SPEED = 1.2, 450    # с какой секунды и с какой скоростью (м/с) бежит волна включения
@@ -110,7 +110,7 @@ for f in range(len(GES) if GES else M.DUR+1):
         qd = [pts(q) for q in p['quads']]
         if not base or None in lp + pp + pan or any(None in q for q in qd): continue
         r2 = lambda q: [round(q[0], 1), round(q[1], 1)]
-        out.append({'m': [*r2(base), round(x, 1), round(y, 1)], 'k': round(f_px/z, 3), 'on': round(lit, 2),
+        out.append({'m': [*r2(base), round(x, 1), round(y, 1)], 'k': round(f_px/z, 3), 'on': round(lit, 2), 'd': round(p['s']-s_start),
                     'l': [r2(q) for q in lp], 'p': [r2(q) for q in pp], 'pn': [r2(q) for q in pan],
                     'q': [[r2(v) for v in q] for q in qd]})
     road = []

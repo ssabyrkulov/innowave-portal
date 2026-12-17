@@ -1,17 +1,35 @@
 import React from 'react';
-import {AbsoluteFill, Img, OffthreadVideo, staticFile, useCurrentFrame, interpolate} from 'remotion';
+import {AbsoluteFill, Audio, Img, OffthreadVideo, staticFile, useCurrentFrame, interpolate} from 'remotion';
 import data from '../public/poles-shot3-km166.json';
 
 // Кадр Earth Studio + сумерки + огни опор, загорающиеся волной вдаль.
 // bg: шаблон имени кадров в public/ (например 'shots/shot3/shot3_{n}.jpeg'), без него — схематичный фон.
-export const LitRoad = ({bg, pad = 3, still, video}) => {
+// Включение под музыку: на каждом ударе beats[i] (с) загорается следующий участок трассы до reach[i] м от старта.
+const litBy = (d, t, beats, reach) => {
+  if (!beats) return null;
+  for (let i = 0; i < beats.length; i++) {
+    if (d <= reach[i]) { const x = (t - beats[i]) / 0.12; return x <= 0 ? 0 : Math.min(1, x); }
+  }
+  return 0;
+};
+const flashOf = (t, beats) => {           // короткая вспышка яркости на ударе
+  if (!beats) return 0;
+  let v = 0; for (const b of beats) { const x = t - b; if (x >= 0 && x < 0.5) v = Math.max(v, 1 - x/0.5); }
+  return v;
+};
+export const LitRoad = ({bg, pad = 3, still, video, beats, reach, audio}) => {
   const f = useCurrentFrame();
-  const poles = data.frames[Math.min(f, data.frames.length - 1)];
+  const t = f / 30;
+  const poles = data.frames[Math.min(f, data.frames.length - 1)].map(p => {
+    const on = litBy(p.d, t, beats, reach); return on === null ? p : {...p, on};
+  });
+  const flash = flashOf(t, beats);
   const road = data.road[Math.min(f, data.road.length - 1)];
   const dusk = interpolate(f, [0, 30], [0.25, 1], {extrapolateRight: 'clamp'});
   const pts = road.filter(Boolean).map(p => p.join(',')).join(' ');
   return (
     <AbsoluteFill style={{background: '#000'}}>
+      {audio && <Audio src={staticFile(audio)} volume={(fr) => Math.min(1, Math.max(0, (360 - fr)/25))} />}
       {video ? (
         <OffthreadVideo src={staticFile(video)} muted
              style={{width: '100%', height: '100%', filter: `brightness(${1 - 0.62*dusk}) saturate(${1 - 0.5*dusk}) contrast(1.05)`}} />
@@ -40,9 +58,9 @@ export const LitRoad = ({bg, pad = 3, still, video}) => {
           `</defs><g filter='url(%23b)'>${polys}${spots}</g></svg>`;
         const mask = `url("data:image/svg+xml;utf8,${svg}")`;
         return (
-          <AbsoluteFill style={{WebkitMaskImage: mask, maskImage: mask, WebkitMaskSize: '100% 100%', maskSize: '100% 100%'}}>
-            <OffthreadVideo src={staticFile(video)} muted style={{width: '100%', height: '100%', filter: 'brightness(1.05) saturate(0.35) contrast(1.1)'}} />
-            <AbsoluteFill style={{background: '#bcd2ff', mixBlendMode: 'multiply', opacity: 0.35}} />
+          <AbsoluteFill style={{filter: `brightness(${1 + 0.18*flash})`, WebkitMaskImage: mask, maskImage: mask, WebkitMaskSize: '100% 100%', maskSize: '100% 100%'}}>
+            <OffthreadVideo src={staticFile(video)} muted style={{width: '100%', height: '100%', filter: 'brightness(0.85) sepia(0.65) saturate(1.1) contrast(1.05)'}} />
+            <AbsoluteFill style={{background: '#ffb347', mixBlendMode: 'overlay', opacity: 0.3}} />
           </AbsoluteFill>
         );
       })()}
