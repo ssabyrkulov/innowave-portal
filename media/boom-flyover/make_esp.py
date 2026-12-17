@@ -24,11 +24,30 @@ def sample(sec):
         out.append(tuple(cr(*[ks[j][part][d] for j in idx], t) for d in range(3)))
     return out
 
-frames = [0] + list(range(LEAD, DUR, STEP)) + [DUR]
+# План: 0–3 с висим над Кеминым (как в образце), 3–8 с опускаемся и разворачиваемся
+# вертикально вниз над км 101, 8–35 с летим строго над дорогой до км 172, дорога идёт вверх по кадру.
+at, cum, K0, bearing = ns['at'], ns['cum'], ns['K0'], ns['bearing']
+INTRO = camera(*KEYS[0][1:])            # lo, la, al, pan, tilt первого кадра
+T_DOWN, ALT, TILT, LOOK = 240, 4500, 0, 6000  # кадр выхода на дорогу, высота над морем, наклон, сглаживание курса (м)
+ease = lambda x: x*x*(3-2*x)
+def road_heading(s):
+    return bearing(at(s-LOOK), at(s+LOOK))
+def road_pose(f):
+    x = ease((f-T_DOWN)/(DUR-T_DOWN))
+    s = K0 + x*(cum[-1]-K0)
+    lo, la = at(s)
+    return lo, la, ALT, road_heading(s), TILT
+def pose(f):
+    if f <= LEAD: return INTRO
+    if f >= T_DOWN: return road_pose(f)
+    x = ease((f-LEAD)/(T_DOWN-LEAD)); a, b = INTRO, road_pose(T_DOWN)
+    dp = (b[3]-a[3]+180) % 360 - 180
+    return tuple(a[i]+(b[i]-a[i])*x for i in range(3)) + (a[3]+dp*x, a[4]+(b[4]-a[4])*x)
+
+frames = [0] + list(range(LEAD, T_DOWN, 30)) + list(range(T_DOWN, DUR, 15)) + [DUR]
 rows, prev_pan = [], None
 for f in frames:
-    pos, tgt = sample(max(0, f-LEAD)/FPS)
-    lo, la, al, pan, tilt = camera(pos, tgt)
+    lo, la, al, pan, tilt = pose(f)
     if prev_pan is not None:
         while pan-prev_pan > 180: pan -= 360
         while pan-prev_pan < -180: pan += 360
@@ -48,7 +67,7 @@ enc = {
     'longitude': lambda r: (r[1]+180)/(find(scene, 'longitude')['value']['maxValueRange']+180),
     'latitude':  lambda r: (r[2]+90)/180,
     'altitude':  lambda r: (r[3]+500)/(65117481+500),
-    'rotationX': lambda r: r[4]/360,
+    'rotationX': lambda r: r[4]/360,  # pan может уходить за 0..360 — так Earth Studio крутит без скачка
     'rotationY': lambda r: r[5]/180,
 }
 for typ, fn in enc.items():
