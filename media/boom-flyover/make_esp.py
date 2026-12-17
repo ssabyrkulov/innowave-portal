@@ -28,10 +28,10 @@ def sample(sec):
 # 8 с – конец: «погоня» сверху-сзади — камера позади и выше точки на дороге, смотрит вперёд по ходу.
 at, cum, K0, bearing = ns['at'], ns['cum'], ns['K0'], ns['bearing']
 INTRO = camera(*KEYS[0][1:])            # lo, la, al, pan, tilt первого кадра
-FLIGHT = 60                              # секунд над дорогой (км 101→172)
+FLIGHT = 75                              # секунд над дорогой (км 101→172)
 T_DOWN = LEAD + 150                      # кадр выхода на дорогу
 DUR = T_DOWN + FLIGHT*FPS
-H, BACK, LOOK = 1400, 1900, 6000         # высота над дорогой, отступ назад (м), сглаживание курса (м)
+H, BACK, AHEAD, SMOOTH = 750, 900, 900, 1500  # высота над дорогой, камера позади, точка взгляда впереди, сглаживание трассы (м)
 RAMP = 0.08                              # доля полёта на разгон и торможение
 ease = lambda x: x*x*(3-2*x)
 def progress(x):                         # путь при скорости-трапеции: плавный старт и финиш
@@ -40,16 +40,13 @@ def progress(x):                         # путь при скорости-тр
     if x > 1-RAMP: return 1 - v*(1-x)**2/(2*RAMP)
     return v*(x - RAMP/2)
 road_elev = lambda s: 1330 + (1620-1330)*(s-K0)/(cum[-1]-K0)  # дорога: ~1330 м у Кемина → ~1620 у Балыкчы
-def offset(lo, la, hd, d):              # точка в d метрах по курсу hd
-    R = 6371008.8; b = math.radians(hd)
-    return (lo + math.degrees(d*math.sin(b)/(R*math.cos(math.radians(la)))),
-            la + math.degrees(d*math.cos(b)/R))
+def smooth(s):                           # трасса, сглаженная скользящим средним ±SMOOTH м
+    pts = [at(s+u) for u in range(-SMOOTH, SMOOTH+1, 100)]
+    return sum(p[0] for p in pts)/len(pts), sum(p[1] for p in pts)/len(pts)
 def road_pose(f):
     s = K0 + progress((f-T_DOWN)/(DUR-T_DOWN))*(cum[-1]-K0)
-    hd = bearing(at(s-LOOK), at(s+LOOK))
-    tlo, tla = at(s)
-    lo, la = offset(tlo, tla, hd, -BACK)
-    return camera((la, lo, road_elev(s)+H), (tla, tlo, road_elev(s)))
+    clo, cla = smooth(s-BACK); tlo, tla = smooth(s+AHEAD)
+    return camera((cla, clo, road_elev(s)+H), (tla, tlo, road_elev(s+AHEAD)))
 def pose(f):
     if f <= LEAD: return INTRO
     if f >= T_DOWN: return road_pose(f)
@@ -59,15 +56,26 @@ def pose(f):
 esp['settings']['duration'] = esp['scenes'][0]['duration'] = DUR
 esp['playbackManager']['range']['end'] = DUR
 
-frames = [0] + list(range(LEAD, T_DOWN, 30)) + list(range(T_DOWN, DUR, 20)) + [DUR]
-rows, prev_pan = [], None
-for f in frames:
+# Считаем позу на каждый кадр, затем сглаживаем по времени (гаусс), чтобы повороты были мягкими.
+SIGMA = 36                               # кадров
+raw, prev_pan = [], None
+for f in range(DUR+1):
     lo, la, al, pan, tilt = pose(f)
     if prev_pan is not None:
         while pan-prev_pan > 180: pan -= 360
         while pan-prev_pan < -180: pan += 360
     prev_pan = pan
-    rows.append((f, lo, la, al, pan, tilt))
+    raw.append([lo, la, al, pan, tilt])
+K = [math.exp(-0.5*(k/SIGMA)**2) for k in range(-3*SIGMA, 3*SIGMA+1)]
+def smoothed(f):
+    if f <= LEAD: return raw[f]
+    acc, w = [0]*5, 0
+    for k, kw in zip(range(-3*SIGMA, 3*SIGMA+1), K):
+        g = min(max(f+k, LEAD), DUR)
+        acc = [x+kw*y for x, y in zip(acc, raw[g])]; w += kw
+    return [x/w for x in acc]
+frames = [0] + list(range(LEAD, DUR, 30)) + [DUR]
+rows = [(f, *smoothed(f)) for f in frames]
 
 def find(node, typ):
     if isinstance(node, dict):
