@@ -4,7 +4,9 @@
 Боомского ущелья (км 101 — км 172). Цифры взяты из презентации
 «Boom_prezentaciya_proekta_3.pdf».
 
-- `out/boom-infographic-final.mp4` — готовое видео, 1920×1080, 2:09.
+- `out/boom-infographic-v2.mp4` — актуальная версия, 2:05: озвучка ускорена в 1,35 раза (`public/fast/`),
+  добавлены 4 вставки с 3D-моделью опоры по паспорту BCT-SESM-1.0 (`src/PoleModel.jsx`, рендеры в `public/tr/pm/`).
+- `out/boom-infographic-final.mp4` — первая версия, 2:09.
 - `src/Video.jsx` — 8 сцен анимации (Remotion), длительности в объекте `D`,
   привязка анимации к словам диктора через `T(секунды)`.
 - `public/s1.mp3 … s8.mp3` — озвучка по сценам (ElevenLabs, голос Maximus).
