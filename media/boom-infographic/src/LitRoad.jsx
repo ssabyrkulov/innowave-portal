@@ -1,10 +1,10 @@
 import React from 'react';
-import {AbsoluteFill, Img, staticFile, useCurrentFrame, interpolate} from 'remotion';
+import {AbsoluteFill, Img, OffthreadVideo, staticFile, useCurrentFrame, interpolate} from 'remotion';
 import data from '../public/poles-shot3-km166.json';
 
 // Кадр Earth Studio + сумерки + огни опор, загорающиеся волной вдаль.
 // bg: шаблон имени кадров в public/ (например 'shots/shot3/shot3_{n}.jpeg'), без него — схематичный фон.
-export const LitRoad = ({bg, pad = 3, still}) => {
+export const LitRoad = ({bg, pad = 3, still, video}) => {
   const f = useCurrentFrame();
   const poles = data.frames[Math.min(f, data.frames.length - 1)];
   const road = data.road[Math.min(f, data.road.length - 1)];
@@ -12,7 +12,10 @@ export const LitRoad = ({bg, pad = 3, still}) => {
   const pts = road.filter(Boolean).map(p => p.join(',')).join(' ');
   return (
     <AbsoluteFill style={{background: '#000'}}>
-      {bg ? (
+      {video ? (
+        <OffthreadVideo src={staticFile(video)} muted
+             style={{width: '100%', height: '100%', filter: `brightness(${1 - 0.5*dusk}) saturate(${1 - 0.4*dusk}) contrast(1.05)`}} />
+      ) : bg ? (
         <Img src={staticFile(still || bg.replace('{n}', String(f).padStart(pad, '0')))}
              style={{width: '100%', height: '100%', filter: `brightness(${1 - 0.5*dusk}) saturate(${1 - 0.4*dusk}) contrast(1.05)`}} />
       ) : (
@@ -45,7 +48,7 @@ export const LitRoad = ({bg, pad = 3, still}) => {
           );
         })}
       </svg>
-      {!bg && <div style={{position: 'absolute', right: 24, bottom: 16, color: 'rgba(255,255,255,0.7)', font: '500 20px Inter, sans-serif'}}>Google Earth</div>}
+      {!bg && !video && <div style={{position: 'absolute', right: 24, bottom: 16, color: 'rgba(255,255,255,0.7)', font: '500 20px Inter, sans-serif'}}>Google Earth</div>}
     </AbsoluteFill>
   );
 };
