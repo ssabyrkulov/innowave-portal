@@ -1,4 +1,5 @@
 import React from 'react';
+import {INFO} from './Info';
 import {AbsoluteFill, Audio, OffthreadVideo, Img, Sequence, staticFile, useCurrentFrame, interpolate, Easing} from 'remotion';
 
 // Черновой трейлер «Боом» — монтаж по таймингам разобранного референса (120 BPM, склейки на удар).
@@ -69,16 +70,14 @@ add(31.60, 32.52, () => <Clip src="tr/pole-mast.mp4" from={20} />);
 add(32.56, 33.48, () => <Clip src="tr/pole-arms.mp4" from={30} />);
 add(33.52, 34.00, (d) => <><Clip src="tr/pole-on.mp4" from={10} /><Spaced text="автономно" dur={d} size={50} weight={300} sp0={0.5} sp1={0.6} y={30} /></>);
 add(34.04, 34.56, (d) => <><Clip src="tr/pole-hero.mp4" from={40} /><Spaced text="от солнца" dur={d} size={50} weight={300} sp0={0.5} sp1={0.6} y={30} /></>);
-add(34.56, 35.60, (d) => <Black><Spaced text="опора 12 м · каждые 25 м" dur={d} size={24} weight={300} sp0={0.35} sp1={0.45} /></Black>);
-const Card = (from, big, small) => (d) => <><Clip src="tr/graIgnite.mp4" from={from} />
-  <Spaced text={big} dur={d} size={120} weight={800} sp0={0.02} sp1={0.04} y={46} color="#ffd9a0"
-    sub={<Spaced text={small} dur={d} size={28} weight={500} sp0={0.25} sp1={0.3} y={60} color="#fff" />} /></>;
-add(35.60, 36.56, Card(0, '12 м', 'высота опоры'));
-add(36.64, 37.60, Card(30, '2 × 1,5 м', 'консоли, два светильника'));
-add(37.68, 38.52, Card(60, '25 м', 'шаг — без тёмных пятен'));
-add(38.60, 39.00, Card(86, '71 км', 'вся трасса'));
-add(39.08, 39.28, Card(98, '0 кВт·ч', 'из сети'));
-add(39.36, 39.52, Card(104, '100%', 'солнце'));
+add(34.56, 35.60, (d) => <Black><Spaced text="одна опора — два светильника" dur={d} size={24} weight={300} sp0={0.35} sp1={0.45} /></Black>);
+// инфографика (кадры 13–16 раскадровки): src/Info.jsx
+add(35.60, 36.56, () => <INFO.poles />);
+add(36.64, 37.60, () => <INFO.lep />);
+add(37.68, 38.52, () => <INFO.money />);
+add(38.60, 39.00, () => <INFO.metal />);
+add(39.08, 39.28, () => <INFO.watt />);
+add(39.36, 39.52, () => <INFO.step />);
 add(39.60, 41.56, (d) => <><Clip src="tr/gorgeF.mp4" from={80} />
   <Sequence from={fr(0.4)} durationInFrames={fr(0.9)}><Spaced text="свет" dur={27} size={56} weight={300} sp0={0.6} sp1={0.75} /></Sequence>
   <Sequence from={fr(1.4)}><Spaced text="в каждом метре" dur={17} size={56} weight={300} sp0={0.45} sp1={0.55} /></Sequence></>);
