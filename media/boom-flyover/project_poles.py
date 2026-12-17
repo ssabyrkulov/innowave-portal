@@ -4,16 +4,20 @@
 import json, math, sys
 import make_shots as M
 SHOT = sys.argv[1] if len(sys.argv) > 1 else 'shot3-km166'
-W, H, VFOV = 1920, 1080, 35.0        # Earth Studio по умолчанию: поле зрения 35° по вертикали
+W, H = 1920, 1080
+import os
+GES = f"ges-{SHOT}.json"  # экспорт 3D Tracking Data (JSON) из Earth Studio: точная камера на каждый кадр
+GES = json.load(open(GES))["cameraFrames"] if os.path.exists(GES) else None
+VFOV = GES[0]["fovVertical"] if GES else 20.0
 SPACING, SIDE, POLE_H = 40, 9, 10    # шаг опор, отступ от оси дороги вправо, высота опоры (м)
 WAVE_START, WAVE_SPEED = 1.2, 450    # с какой секунды и с какой скоростью (м/с) бежит волна включения
 pose = M.SHOTS[SHOT]
 s_start = M.km_s({'shot1-km101': 101.4, 'shot2-km136': 135.7, 'shot3-km166': 165.6}[SHOT])
 
-a, e2 = 6378137.0, 6.69437999014e-3
+RS = 6371010.0  # Earth Studio считает Землю шаром такого радиуса (проверено по экспорту камеры)
 def ecef(lo, la, h):
-    lo, la = math.radians(lo), math.radians(la); n = a/math.sqrt(1-e2*math.sin(la)**2)
-    return ((n+h)*math.cos(la)*math.cos(lo), (n+h)*math.cos(la)*math.sin(lo), (n*(1-e2)+h)*math.sin(la))
+    lo, la = math.radians(lo), math.radians(la)
+    return ((RS+h)*math.cos(la)*math.cos(lo), (RS+h)*math.cos(la)*math.sin(lo), (RS+h)*math.sin(la))
 def enu_basis(lo, la):
     lo, la = math.radians(lo), math.radians(la)
     E = (-math.sin(lo), math.cos(lo), 0)
@@ -41,40 +45,50 @@ while s < s_start + 600 + 3000 and s < M.cum[-1]:
     s += SPACING
 
 f_px = (H/2)/math.tan(math.radians(VFOV/2))
+def rot(ax, a):
+    a = math.radians(a); c, s_ = math.cos(a), math.sin(a)
+    return {'x': [[1,0,0],[0,c,-s_],[0,s_,c]], 'y': [[c,0,s_],[0,1,0],[-s_,0,c]], 'z': [[c,-s_,0],[s_,c,0],[0,0,1]]}[ax]
+def mul(A, B): return [[sum(A[i][k]*B[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
+def get_cam(f):
+    """Камера кадра f: (позиция ECEF, оси камеры right/down/forward в ECEF, lo, la, alt)."""
+    if GES:
+        c = GES[min(f, len(GES)-1)]; r = c['rotation']
+        Mx = mul(mul(rot('x', r['x']), rot('y', r['y'])), rot('z', r['z']))  # проверено: X вправо, Y вниз, Z вперёд
+        axes = [tuple(Mx[i][j] for i in range(3)) for j in range(3)]
+        p = c['position']; g = c['coordinate']
+        return (p['x'], p['y'], p['z']), axes, g['longitude'], g['latitude'], g['altitude']
+    lo, la, al, pan, tilt = pose(f); E, N, U = enu_basis(lo, la); h, t = math.radians(pan), math.radians(tilt)
+    comb = lambda a, b, c: tuple(a*e+b*n+c*u for e, n, u in zip(E, N, U))
+    fwd = comb(math.sin(h)*math.sin(t), math.cos(h)*math.sin(t), -math.cos(t))
+    down = comb(-math.sin(h)*math.cos(t), -math.cos(h)*math.cos(t), -math.sin(t))
+    right = comb(math.cos(h), -math.sin(h), 0)
+    return ecef(lo, la, al), (right, down, fwd), lo, la, al
 def project(cam, pt):
-    lo, la, al, pan, tilt = cam
-    E, N, U = enu_basis(lo, la); C = ecef(lo, la, al); P = ecef(*pt)
-    d = [p-c for p, c in zip(P, C)]
-    e, n, u = dot(d, E), dot(d, N), dot(d, U)
-    h, t = math.radians(pan), math.radians(tilt)
-    fwd = (math.sin(h)*math.sin(t), math.cos(h)*math.sin(t), -math.cos(t))
-    up = (math.sin(h)*math.cos(t), math.cos(h)*math.cos(t), math.sin(t))
-    right = (math.cos(h), -math.sin(h), 0)
-    v = (e, n, u); z = dot(v, fwd)
+    C, (right, down, fwd) = cam[0], cam[1]
+    v = [p-c for p, c in zip(ecef(*pt), C)]; z = dot(v, fwd)
     if z <= 1: return None
-    return W/2 + f_px*dot(v, right)/z, H/2 - f_px*dot(v, up)/z, z
+    return W/2 + f_px*dot(v, right)/z, H/2 + f_px*dot(v, down)/z, z
 def visible(cam, pt):
-    lo, la, al = cam[:3]
+    lo, la, al = cam[2:5]
     for k in range(1, 24):
         t = k/24; q = (lo+(pt[0]-lo)*t, la+(pt[1]-la)*t)
         if M.elev(*q) > al+(pt[2]-al)*t + 3: return False
     return True
 
 frames, roads = [], []
-for f in range(M.DUR+1):
-    cam = pose(f); tsec = f/M.FPS; out = []
+for f in range(len(GES) if GES else M.DUR+1):
+    cam = get_cam(f); tsec = f/M.FPS; out = []
     for p in poles:
         lit = min(1, max(0, (tsec-p['on'])/0.25))
         top = project(cam, p['top'])
         if not top: continue
         x, y, z = top
         if not (-100 < x < W+100 and -100 < y < H+100) or z > 6000: continue
-        if f % 2 == 0 or not frames or True:
-            if not visible(cam, p['top']): continue
+        if not visible(cam, p['top']): continue
         base = project(cam, p['base'])
         out.append([round(x, 1), round(y, 1), round(f_px*POLE_H/z, 2), round(lit, 2),
                     round(base[0], 1) if base else None, round(base[1], 1) if base else None])
-        road = []
+    road = []
     for rs in range(int(s_start-300), int(min(s_start+4000, M.cum[-1])), 40):
         lo, la = M.at(rs); hd = M.bearing(M.at(rs-20), M.at(rs+20))
         pr = project(cam, (lo, la, road_ground(lo, la, hd)))
