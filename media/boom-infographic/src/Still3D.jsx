@@ -58,28 +58,28 @@ const terrainMat = (look, h0) => new THREE.ShaderMaterial({
 });
 
 export const Still3D = ({place = 'km118', look = 'graphite', s = 0, back = 700, side = 0, h = 150, ahead = 2500, up = 0,
-  roll = 0, fov = 34, reach = 99999, crag = 90}) => {
+  letterbox = true, roll = 0, fov = 34, reach = 99999, crag = 90, speed = 0, reachSpeed = 0, dRoll = 0, minClear = 120}) => {
   const [data, setData] = useState(null);
   const [handle] = useState(() => delayRender('scene ' + place));
   useEffect(() => { fetch(staticFile(`scene3d-${place}.json`)).then(r => r.json()).then(d => { setData(d); continueRender(handle); }); }, [place]);
-  const {width, height} = useVideoConfig(); const f = useCurrentFrame();
+  const {width, height, fps} = useVideoConfig(); const f = useCurrentFrame(); const t = f/fps;
   const bg = look === 'graphite'
     ? 'radial-gradient(ellipse at 50% 35%, #34353a 0%, #1f2023 60%, #141416 100%)'
     : 'linear-gradient(#4a423d 0%, #8a7a6a 45%, #a8977f 70%, #b3a089 100%)';
   return (
     <AbsoluteFill style={{background: bg}}>
       {data && <ThreeCanvas width={width} height={height} linear flat>
-        <World data={data} look={look} s={s} back={back} side={side} h={h} ahead={ahead} up={up} roll={roll} fov={fov} reach={reach} crag={crag} />
+        <World minClear={minClear} data={data} look={look} s={s + speed*t} back={back} side={side} h={h} ahead={ahead} up={up} roll={roll + dRoll*t} fov={fov} reach={reach + reachSpeed*t} crag={crag} />
       </ThreeCanvas>}
       <AbsoluteFill style={{opacity: 0.1, mixBlendMode: 'overlay', backgroundImage: `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' seed='${f % 50}'/></filter><rect width='600' height='600' filter='url(%23n)'/></svg>")`}} />
       <AbsoluteFill style={{background: 'radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0,0,0,0.55) 100%)'}} />
-      <div style={{position: 'absolute', left: 0, right: 0, top: 0, height: '12.2%', background: '#000'}} />
-      <div style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: '12.2%', background: '#000'}} />
+      {letterbox && <><div style={{position: 'absolute', left: 0, right: 0, top: 0, height: '12.2%', background: '#000'}} />
+      <div style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: '12.2%', background: '#000'}} /></>}
     </AbsoluteFill>
   );
 };
 
-const World = ({data, look, s, back, side, h, ahead, up, roll, fov, reach, crag}) => {
+const World = ({minClear, data, look, s, back, side, h, ahead, up, roll, fov, reach, crag}) => {
   const {camera} = useThree();
   const n = data.grid, step = 40, half = (n-1)/2*step;
   const R = data.road, m = data.roadDist.length;
@@ -127,16 +127,17 @@ const World = ({data, look, s, back, side, h, ahead, up, roll, fov, reach, crag}
     wall.setAttribute('position', new THREE.Float32BufferAttribute(wp, 3));
     const wi = []; for (let k = 0; k < m-1; k++) for (const o of [0, 2]) { const a = 4*k+o, b = a+4; wi.push(a, b, a+1, a+1, b, b+1); } wall.setIndex(wi);
     const roadMat = new THREE.ShaderMaterial({
-      side: THREE.DoubleSide, uniforms: {uReach: {value: reach}},
+      side: THREE.DoubleSide, uniforms: {uReach: {value: reach}, uPhase: {value: data.poles[0][4]}},
       vertexShader: `attribute float side; attribute float dist; varying float vS; varying float vD;
         void main(){ vS = side; vD = dist; gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0); }`,
-      fragmentShader: `uniform float uReach; varying float vS; varying float vD;
+      fragmentShader: `uniform float uReach, uPhase; varying float vS; varying float vD;
         void main(){
           float on = smoothstep(uReach, uReach - 60.0, vD);
+          float x = fract((vD - uPhase)/25.0 + 0.5) - 0.5; float pool = 0.55 + 0.45*exp(-x*x*18.0);
           ${look === 'graphite' ? `
           float a = abs(vS), lane = smoothstep(0.035, 0.0, abs(a - 0.80)) + smoothstep(0.035, 0.0, abs(a - 0.70));
           vec3 off = vec3(0.50) + vec3(0.35)*lane;
-          vec3 lit = mix(vec3(0.95,0.70,0.38), vec3(1.0,0.90,0.70), lane) * (1.0 - 0.25*a*a);
+          vec3 lit = mix(vec3(0.95,0.68,0.36), vec3(1.0,0.90,0.70), lane) * (1.0 - 0.3*a*a) * pool;
           gl_FragColor = vec4(mix(off, lit, on), 1.0);` : `
           gl_FragColor = vec4(mix(vec3(0.05,0.045,0.045), vec3(1.0,0.72,0.36)*(1.0 - 0.3*vS*vS), on), 1.0);`}
         }`,
@@ -156,16 +157,17 @@ const World = ({data, look, s, back, side, h, ahead, up, roll, fov, reach, crag}
       M4.compose(new THREE.Vector3(x, top0 + 11.5, z), q, one); arm.setMatrixAt(i, M4);
       q.setFromEuler(new THREE.Euler(-0.7, yaw, 0, 'YXZ')); M4.compose(new THREE.Vector3(x, top0 + 12.4, z), q, one); panel.setMatrixAt(i, M4);
       const rx = Math.cos(yaw), rz = -Math.sin(yaw);
-      for (const sg of [-1, 1]) { lamps.push(x + sg*1.5*rx, top0 + 11.3, z + sg*1.5*rz); lampOn.push(d < reach ? 1 : 0); }
+      for (const sg of [-1, 1]) { lamps.push(x + sg*1.5*rx, top0 + 11.3, z + sg*1.5*rz); lampOn.push(d); }
     });
     const lg = new THREE.BufferGeometry(); lg.setAttribute('position', new THREE.Float32BufferAttribute(lamps, 3)); lg.setAttribute('on', new THREE.Float32BufferAttribute(lampOn, 1));
-    const lampMat = new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: `attribute float on; varying float vOn; void main(){ vOn = on; vec4 mv = modelViewMatrix*vec4(position,1.0);
-        gl_PointSize = on*clamp(9000.0/(-mv.z), 2.0, 40.0); gl_Position = projectionMatrix*mv; }`,
+    const lampMat = new THREE.ShaderMaterial({transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, uniforms: {uReach: {value: 0}},
+      vertexShader: `uniform float uReach; attribute float on; varying float vOn; void main(){ vOn = on < uReach ? 1.0 : 0.0; float on2 = vOn; vec4 mv = modelViewMatrix*vec4(position,1.0);
+        gl_PointSize = on2*clamp(9000.0/(-mv.z), 2.0, 40.0); gl_Position = projectionMatrix*mv; }`,
       fragmentShader: `varying float vOn; void main(){ float r = length(gl_PointCoord - 0.5)*2.0; float a = pow(max(0.0, 1.0 - r), 2.2)*vOn;
         gl_FragColor = vec4(vec3(1.0,0.72,0.35)*a, 1.0); }`});
     return {tg, og, tm, top, wall, roadMat, wallMat, mast, arm, panel, lg, lampMat};
-  }, [data, look, crag, reach]);
+  }, [data, look, crag]);
+  built.roadMat.uniforms.uReach.value = reach; built.lampMat.uniforms.uReach.value = reach;
 
   // камера: точка дороги s, сзади на back м по самой дороге, сбоку side м, высота h над дорогой (не ниже рельефа + 60 м)
   const k0 = atS(s), kb = atS(s - back), ka = atS(s + ahead);
@@ -174,8 +176,8 @@ const World = ({data, look, s, back, side, h, ahead, up, roll, fov, reach, crag}
   const cam = new THREE.Vector3(base[0], base[1] + h, base[2]).addScaledVector(rgt, side);
   const gi = (cam.x + half)/step, gj = (-cam.z + half)/step, i0 = Math.floor(gi), j0 = Math.floor(gj);
   if (i0 >= 0 && j0 >= 0 && i0 < n-1 && j0 < n-1) {
-    let g = -1e9; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) g = Math.max(g, data.terrain[3*((j0+b)*n + i0+a)+1] + crag*0.8);
-    cam.y = Math.max(cam.y, g + 60);
+    let g = -1e9; for (const [a, b] of [[0, 0], [1, 0], [0, 1], [1, 1]]) g = Math.max(g, data.terrain[3*((j0+b)*n + i0+a)+1]);
+    cam.y = Math.max(cam.y, g + minClear);
   }
   const tgt = center(ka); void k0;
   camera.position.copy(cam); camera.up.set(0, 1, 0);
