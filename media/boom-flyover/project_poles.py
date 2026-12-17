@@ -9,8 +9,10 @@ import os
 GES = f"ges-{SHOT}.json"  # экспорт 3D Tracking Data (JSON) из Earth Studio: точная камера на каждый кадр
 GES = json.load(open(GES))["cameraFrames"] if os.path.exists(GES) else None
 VFOV = GES[0]["fovVertical"] if GES else 20.0
-SPACING, SIDE, POLE_H = 40, -2.5, 12    # шаг опор, отступ от оси дороги (0 = по разделительной), высота опоры (м)
-ARM, LAMP_H, POOL = 3.5, 11.5, 5.5  # вылет консолей и высота двух светильников, центр светового пятна от оси (м)
+SPACING, SIDE, POLE_H = 25, -2.5, 12    # шаг опор, отступ от оси дороги (0 = по разделительной), высота опоры (м)
+ARM, LAMP_H, POOL = 3.5, 11.5, 5.0  # вылет консолей и высота двух светильников, центр светового пятна от оси (м)
+INNER, OUTER = 0.8, 10.0            # освещаемая проезжая часть: от разделительной до края, с каждой стороны (м)
+PANEL_W, PANEL_H, PANEL_TILT = 2.0, 1.1, 40  # солнечная панель над мачтой, наклон на юг
 WAVE_START, WAVE_SPEED = 1.2, 450    # с какой секунды и с какой скоростью (м/с) бежит волна включения
 pose = M.SHOTS[SHOT]
 s_start = M.km_s({'shot1-km101': 101.4, 'shot2-km136': 135.7, 'shot3-km166': 165.6}[SHOT])
@@ -44,7 +46,20 @@ while s < s_start + 600 + 3000 and s < M.cum[-1]:
     plo, pla = offset(lo, la, hd+90, SIDE); g = road_ground(lo, la, hd)
     lamps = [(*offset(plo, pla, hd+90, k*ARM), g+LAMP_H) for k in (-1, 1)]
     pools = [(*offset(plo, pla, hd+90, k*POOL), g) for k in (-1, 1)]
-    poles.append(dict(s=s, base=(plo, pla, g), top=(plo, pla, g+POLE_H), lamps=lamps, pools=pools,
+    # участок дороги, который освещает опора: ±SPACING/2 вдоль, INNER..OUTER поперёк, с обеих сторон
+    quads = []
+    for k in (-1, 1):
+        q = []
+        for ds, lat in ((-SPACING/2-2, INNER), (SPACING/2+2, INNER), (SPACING/2+2, OUTER), (-SPACING/2-2, OUTER)):  # +2 м перекрытия, без швов
+            clo, cla = M.at(s+ds); h2 = M.bearing(M.at(s+ds-20), M.at(s+ds+20))
+            clo, cla = offset(clo, cla, h2+90, SIDE)
+            q.append((*offset(clo, cla, h2+90, k*lat), g))
+        quads.append(q)
+    # панель: центр над мачтой, лицом на юг, северный край выше
+    ph = g + POLE_H + 0.6; dn = PANEL_H/2*math.cos(math.radians(PANEL_TILT)); dz = PANEL_H/2*math.sin(math.radians(PANEL_TILT))
+    panel = [(*offset(*offset(plo, pla, 90, ex), 0, ny), ph+nz) for ex, ny, nz in
+             ((-PANEL_W/2, dn, dz), (PANEL_W/2, dn, dz), (PANEL_W/2, -dn, -dz), (-PANEL_W/2, -dn, -dz))]
+    poles.append(dict(s=s, base=(plo, pla, g), top=(plo, pla, g+POLE_H), lamps=lamps, pools=pools, quads=quads, panel=panel,
                       on=WAVE_START+max(0, s-s_start)/WAVE_SPEED))
     s += SPACING
 
@@ -90,11 +105,14 @@ for f in range(len(GES) if GES else M.DUR+1):
         if not (-100 < x < W+100 and -100 < y < H+100) or z > 6000: continue
         if not visible(cam, p['top']): continue
         base = project(cam, p['base'])
-        lp = [project(cam, q) for q in p['lamps']]; pp = [project(cam, q) for q in p['pools']]
-        if not base or None in lp or None in pp: continue
-        # [мачта: x0,y0,x1,y1], масштаб (12 м в px), включение, [лампа L,R], [пятно L,R]
-        out.append([[round(base[0], 1), round(base[1], 1), round(x, 1), round(y, 1)], round(f_px*POLE_H/z, 2), round(lit, 2),
-                    [[round(q[0], 1), round(q[1], 1)] for q in lp], [[round(q[0], 1), round(q[1], 1)] for q in pp]])
+        pts = lambda L: [project(cam, q) for q in L]
+        lp, pp, pan = pts(p['lamps']), pts(p['pools']), pts(p['panel'])
+        qd = [pts(q) for q in p['quads']]
+        if not base or None in lp + pp + pan or any(None in q for q in qd): continue
+        r2 = lambda q: [round(q[0], 1), round(q[1], 1)]
+        out.append({'m': [*r2(base), round(x, 1), round(y, 1)], 'k': round(f_px/z, 3), 'on': round(lit, 2),
+                    'l': [r2(q) for q in lp], 'p': [r2(q) for q in pp], 'pn': [r2(q) for q in pan],
+                    'q': [[r2(v) for v in q] for q in qd]})
     road = []
     for rs in range(int(s_start-300), int(min(s_start+4000, M.cum[-1])), 40):
         lo, la = M.at(rs); hd = M.bearing(M.at(rs-20), M.at(rs+20))

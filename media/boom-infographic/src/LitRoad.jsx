@@ -14,10 +14,10 @@ export const LitRoad = ({bg, pad = 3, still, video}) => {
     <AbsoluteFill style={{background: '#000'}}>
       {video ? (
         <OffthreadVideo src={staticFile(video)} muted
-             style={{width: '100%', height: '100%', filter: `brightness(${1 - 0.5*dusk}) saturate(${1 - 0.4*dusk}) contrast(1.05)`}} />
+             style={{width: '100%', height: '100%', filter: `brightness(${1 - 0.62*dusk}) saturate(${1 - 0.5*dusk}) contrast(1.05)`}} />
       ) : bg ? (
         <Img src={staticFile(still || bg.replace('{n}', String(f).padStart(pad, '0')))}
-             style={{width: '100%', height: '100%', filter: `brightness(${1 - 0.5*dusk}) saturate(${1 - 0.4*dusk}) contrast(1.05)`}} />
+             style={{width: '100%', height: '100%', filter: `brightness(${1 - 0.62*dusk}) saturate(${1 - 0.5*dusk}) contrast(1.05)`}} />
       ) : (
         <AbsoluteFill style={{background: 'linear-gradient(#1b2a44 0%, #2a3550 28%, #3a3a3f 30%, #232428 100%)'}}>
           <svg width={1920} height={1080}>
@@ -28,28 +28,36 @@ export const LitRoad = ({bg, pad = 3, still, video}) => {
       {/* синие сумерки + виньетка */}
       <AbsoluteFill style={{background: '#14284d', mixBlendMode: 'multiply', opacity: 0.5*dusk}} />
       <AbsoluteFill style={{background: 'radial-gradient(ellipse at 50% 45%, transparent 55%, rgba(0,0,0,0.55) 100%)'}} />
-      {/* огни */}
-      <svg width={1920} height={1080} style={{position: 'absolute', mixBlendMode: 'screen'}}>
-        <defs>
-          <radialGradient id="halo"><stop offset="0" stopColor="#fff4d0" stopOpacity="1" />
-            <stop offset="0.25" stopColor="#ffc95a" stopOpacity="0.55" /><stop offset="1" stopColor="#ff9a2a" stopOpacity="0" /></radialGradient>
-          <radialGradient id="pool"><stop offset="0" stopColor="#ffd27a" stopOpacity="0.5" />
-            <stop offset="1" stopColor="#ffb040" stopOpacity="0" /></radialGradient>
-        </defs>
-        {poles.map(([[x0, y0, x1, y1], r, lit, lamps, pools], i) => {
-          const s = Math.max(r, 0.6);           // r = высота опоры (12 м) в пикселях
+      {/* освещённая дорога: тот же кадр, но светлый и холодный, показан только там, куда светят опоры (маска) */}
+      {video && (() => {
+        const polys = poles.filter(p => p.on > 0).flatMap(p => p.q.map(q =>
+          `<polygon points='${q.map(v => v.join(',')).join(' ')}' fill='white' fill-opacity='${p.on}'/>`)).join('');
+        const spots = poles.filter(p => p.on > 0).flatMap(p => p.p.map(([x, y]) =>
+          `<ellipse cx='${x}' cy='${y}' rx='${p.k*16}' ry='${p.k*10}' fill='url(%23g)' opacity='${p.on}'/>`)).join('');
+        const svg = `<svg xmlns='http://www.w3.org/2000/svg' width='1920' height='1080'><defs>` +
+          `<filter id='b'><feGaussianBlur stdDeviation='3.5'/></filter>` +
+          `<radialGradient id='g'><stop offset='0' stop-color='white' stop-opacity='0.35'/><stop offset='1' stop-color='white' stop-opacity='0'/></radialGradient>` +
+          `</defs><g filter='url(%23b)'>${polys}${spots}</g></svg>`;
+        const mask = `url("data:image/svg+xml;utf8,${svg}")`;
+        return (
+          <AbsoluteFill style={{WebkitMaskImage: mask, maskImage: mask, WebkitMaskSize: '100% 100%', maskSize: '100% 100%'}}>
+            <OffthreadVideo src={staticFile(video)} muted style={{width: '100%', height: '100%', filter: 'brightness(1.05) saturate(0.35) contrast(1.1)'}} />
+            <AbsoluteFill style={{background: '#bcd2ff', mixBlendMode: 'multiply', opacity: 0.35}} />
+          </AbsoluteFill>
+        );
+      })()}
+      {/* опоры: мачта, консоли, светильники (сверху не светят), солнечная панель */}
+      <svg width={1920} height={1080} style={{position: 'absolute'}}>
+        {poles.map((p, i) => {
+          const [x0, y0, x1, y1] = p.m, w = Math.max(p.k*0.25, 0.8);
           return (
             <g key={i}>
-              {/* мачта по разделительной и две консоли */}
-              <line x1={x0} y1={y0} x2={x1} y2={y1} stroke="#8a8f99" strokeOpacity={0.55} strokeWidth={Math.max(s*0.03, 1)} />
-              {lamps.map(([lx, ly], k) => <line key={k} x1={x1} y1={y1} x2={lx} y2={ly} stroke="#8a8f99" strokeOpacity={0.55} strokeWidth={Math.max(s*0.025, 0.8)} />)}
-              <g opacity={lit}>
-                {pools.map(([px, py], k) => <ellipse key={k} cx={px} cy={py} rx={s*0.75 + 2} ry={s*0.32 + 1} fill="url(#pool)" />)}
-                {lamps.map(([lx, ly], k) => <g key={k}>
-                  <circle cx={lx} cy={ly} r={s*0.25 + 2} fill="url(#halo)" />
-                  <circle cx={lx} cy={ly} r={Math.min(s*0.05 + 0.9, 3.5)} fill="#fffbe8" />
-                </g>)}
-              </g>
+              <line x1={x0} y1={y0} x2={x1} y2={y1} stroke="#b9c0cc" strokeOpacity={0.7} strokeWidth={w} />
+              {p.l.map(([lx, ly], k) => <g key={k}>
+                <line x1={x1} y1={y1} x2={lx} y2={ly} stroke="#b9c0cc" strokeOpacity={0.7} strokeWidth={w*0.8} />
+                <circle cx={lx} cy={ly} r={Math.max(p.k*0.35, 0.7)} fill="#d7dce4" fillOpacity={0.8} />
+              </g>)}
+              <polygon points={p.pn.map(v => v.join(',')).join(' ')} fill="#20345e" stroke="#8fa6cf" strokeWidth={Math.max(p.k*0.08, 0.4)} strokeOpacity={0.8} />
             </g>
           );
         })}
