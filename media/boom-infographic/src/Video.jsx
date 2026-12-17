@@ -3,7 +3,9 @@ import {AbsoluteFill, Series, Sequence, Audio, staticFile, useCurrentFrame, inte
 
 const C = {bg:'#0E1118', panel:'#171B24', line:'#262B36', y:'#F5C230', g:'#5DBB8A', o:'#E8744C', b:'#4A6E8E', t:'#E8EAED', m:'#8C929C', d:'#353B47'};
 const F = 'Inter, "DejaVu Sans", sans-serif';
-const T = (sec) => Math.round(15 + sec * 30);
+// озвучка ускорена в 1,35 раза (public/fast/*.mp3, atempo без смены высоты голоса) — тайминги анимаций сжаты так же
+const K = 1.35;
+const T = (sec) => Math.round(15 + sec * 30 / K);
 const ease = Easing.bezier(0.22, 1, 0.36, 1);
 
 const fmt = (v, dec = 0) => {
@@ -36,7 +38,7 @@ const Scene = ({dur, label, audio, children}) => {
       {label && <div style={{position:'absolute', right:90, top:66, fontSize:20, color:C.m}}>{label}</div>}
       <div style={{position:'absolute', left:0, right:0, top:122, height:1, background:C.line}} />
       <div style={{position:'absolute', left:90, bottom:40, fontSize:16, color:'#5d636d'}}>Боомское ущелье · автономное солнечное освещение · км 101 — км 172</div>
-      {audio && <Sequence from={15}><Audio src={staticFile(audio)} /></Sequence>}
+      {audio && <Sequence from={15}><Audio src={staticFile('fast/' + audio)} /></Sequence>}
       {children}
     </AbsoluteFill>
   );
@@ -78,12 +80,12 @@ const Road = ({litFrom = 0, litDur = 90, opacity = 1}) => {
 };
 
 // ---------------- scenes
-const D = {s1:468, s2:482, s3:608, s4:798, s5:418, s6:491, s7:368, s8:242};
+const D = {s1:360, s2:370, s3:462, s4:603, s5:322, s6:375, s7:285, s8:199};
 export const TOTAL = Object.values(D).reduce((a, b) => a + b, 0);
 
 const S1 = () => (
   <Scene audio="s1.mp3" dur={D.s1}>
-    <Road litFrom={20} litDur={330} />
+    <Road litFrom={20} litDur={250} />
     <div style={{position:'absolute', left:90, top:250}}>
       <Appear at={5}><Kicker>Предпроектная проработка · декабрь 2026</Kicker></Appear>
       <Appear at={12}><H size={84}>Автономное солнечное<br/>освещение Боомского ущелья</H></Appear>

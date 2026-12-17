@@ -63,13 +63,16 @@ add(23.80, 24.08, N(230));      add(24.56, 25.08, N(250, 'селевые зон�
 add(25.48, 25.64, N(270));      add(25.80, 26.20, N(285, 'без света'));
 add(26.44, 26.64, N(300));      add(26.84, 27.04, N(315));
 add(27.20, 27.44, N(330));
-add(27.44, 31.08, () => <Clip src="tr/gorgeF.mp4" from={0} />);
-// --- акт 2: макет ---
-add(31.08, 31.52, () => <Clip src="tr/pole-panel.mp4" from={30} />);
-add(31.60, 32.52, () => <Clip src="tr/pole-mast.mp4" from={20} />);
-add(32.56, 33.48, () => <Clip src="tr/pole-arms.mp4" from={30} />);
-add(33.52, 34.00, (d) => <><Clip src="tr/pole-on.mp4" from={10} /><Spaced text="автономно" dur={d} size={50} weight={300} sp0={0.5} sp1={0.6} y={30} /></>);
-add(34.04, 34.56, (d) => <><Clip src="tr/pole-hero.mp4" from={40} /><Spaced text="от солнца" dur={d} size={50} weight={300} sp0={0.5} sp1={0.6} y={30} /></>);
+add(27.44, 29.00, () => <Clip src="tr/gorgeF.mp4" from={0} />);
+// пауза в музыке — светильник BCT-SESM-1.0 крупно, LED-модули загораются по одному
+add(29.00, 31.08, () => <Clip src="tr/pm/lamp-orbit.mp4" from={30} />);
+// --- акт 2: макет опоры по паспорту ---
+const P = (src, from, word) => (d) => <><Clip src={`tr/pm/${src}.mp4`} from={from} />{word && <Spaced text={word} dur={d} size={50} weight={300} sp0={0.5} sp1={0.6} y={30} />}</>;
+add(31.08, 31.52, P('lamp-macro', 20));
+add(31.60, 32.52, P('lamp-explode', 62));
+add(32.56, 33.48, P('panel-under', 35));
+add(33.52, 34.00, P('on', 14, 'автономно'));
+add(34.04, 34.56, P('row-dolly', 40, 'от солнца'));
 add(34.56, 35.60, (d) => <Black><Spaced text="одна опора — два светильника" dur={d} size={24} weight={300} sp0={0.35} sp1={0.45} /></Black>);
 // инфографика (кадры 13–16 раскадровки): src/Info.jsx
 add(35.60, 36.56, () => <INFO.poles />);
@@ -78,14 +81,14 @@ add(37.68, 38.52, () => <INFO.money />);
 add(38.60, 39.00, () => <INFO.metal />);
 add(39.08, 39.28, () => <INFO.watt />);
 add(39.36, 39.52, () => <INFO.step />);
-add(39.60, 41.56, (d) => <><Clip src="tr/gorgeF.mp4" from={80} />
-  <Sequence from={fr(0.4)} durationInFrames={fr(0.9)}><Spaced text="свет" dur={27} size={56} weight={300} sp0={0.6} sp1={0.75} /></Sequence>
-  <Sequence from={fr(1.4)}><Spaced text="в каждом метре" dur={17} size={56} weight={300} sp0={0.45} sp1={0.55} /></Sequence></>);
+// шаг 25 м: освещённость посередине пролёта не проваливается
+add(39.60, 40.56, (d) => <><Clip src="tr/pm/span-top.mp4" from={74} /><Spaced text="свет" dur={d} size={56} weight={300} sp0={0.6} sp1={0.75} y={50} /></>);
+add(40.60, 41.56, (d) => <><Clip src="tr/pm/span-side.mp4" from={30} /><Spaced text="в каждом метре" dur={d} size={50} weight={300} sp0={0.45} sp1={0.55} y={72} /></>);
 // --- дорога загорается под удары ---
 add(41.68, 42.04, () => <Clip src="tr/shot3lit.mp4" from={95} />);
 add(42.12, 42.60, () => <Clip src="tr/shot3lit.mp4" from={160} />);
-add(42.68, 43.00, () => <Clip src="tr/shot3lit.mp4" from={230} />);
-add(43.08, 43.44, () => <Clip src="tr/shot3lit.mp4" from={300} />);
+add(42.68, 43.00, P('row-tele', 30));
+add(43.08, 43.44, P('row-low', 40));
 // --- 3D-пролёт с засветом, строб, вспышка ---
 const Ramp = ({d}) => { const f = useCurrentFrame(); const x = f/d; return <AbsoluteFill style={{background: '#fff', opacity: 0.45*x*x, mixBlendMode: 'screen'}} />; };
 add(43.44, 46.32, (d) => <><Clip src="tr/gorgeF.mp4" from={200} /><Ramp d={d} /></>);

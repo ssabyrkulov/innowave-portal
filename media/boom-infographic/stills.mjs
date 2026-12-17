@@ -1,0 +1,10 @@
+import {bundle} from '@remotion/bundler';
+import {renderStill, selectComposition} from '@remotion/renderer';
+import path from 'path';
+const B='/opt/pw-browsers/chromium_headless_shell-1243/chrome-headless-shell-linux64/chrome-headless-shell';
+const comp=process.argv[2]; const specs=process.argv.slice(3);
+const serveUrl=await bundle({entryPoint:path.resolve('src/index.jsx')});
+const opts={browserExecutable:B, chromiumOptions:{gl:'angle'}};
+await Promise.all(specs.map(async s=>{ const [shot,fr]=s.split(':'); const inputProps={shot};
+  const composition=await selectComposition({serveUrl,id:comp,inputProps,...opts});
+  await renderStill({composition,serveUrl,inputProps,frame:+fr,output:`out/pm/${shot}-${fr}.jpg`,imageFormat:'jpeg',scale:0.5,...opts});}));
