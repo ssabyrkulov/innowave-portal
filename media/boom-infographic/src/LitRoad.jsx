@@ -36,14 +36,20 @@ export const LitRoad = ({bg, pad = 3, still, video}) => {
           <radialGradient id="pool"><stop offset="0" stopColor="#ffd27a" stopOpacity="0.5" />
             <stop offset="1" stopColor="#ffb040" stopOpacity="0" /></radialGradient>
         </defs>
-        {poles.map(([x, y, r, lit, bx, by], i) => {
-          if (lit <= 0) return null;
-          const s = Math.max(r, 0.6);           // r = высота опоры (10 м) в пикселях
+        {poles.map(([[x0, y0, x1, y1], r, lit, lamps, pools], i) => {
+          const s = Math.max(r, 0.6);           // r = высота опоры (12 м) в пикселях
           return (
-            <g key={i} opacity={lit}>
-              {bx != null && <ellipse cx={bx} cy={by} rx={s*1.1 + 2} ry={s*0.45 + 1} fill="url(#pool)" />}
-              <circle cx={x} cy={y} r={s*0.35 + 2.5} fill="url(#halo)" />
-              <circle cx={x} cy={y} r={Math.min(s*0.06 + 1, 4)} fill="#fffbe8" />
+            <g key={i}>
+              {/* мачта по разделительной и две консоли */}
+              <line x1={x0} y1={y0} x2={x1} y2={y1} stroke="#8a8f99" strokeOpacity={0.55} strokeWidth={Math.max(s*0.03, 1)} />
+              {lamps.map(([lx, ly], k) => <line key={k} x1={x1} y1={y1} x2={lx} y2={ly} stroke="#8a8f99" strokeOpacity={0.55} strokeWidth={Math.max(s*0.025, 0.8)} />)}
+              <g opacity={lit}>
+                {pools.map(([px, py], k) => <ellipse key={k} cx={px} cy={py} rx={s*0.75 + 2} ry={s*0.32 + 1} fill="url(#pool)" />)}
+                {lamps.map(([lx, ly], k) => <g key={k}>
+                  <circle cx={lx} cy={ly} r={s*0.25 + 2} fill="url(#halo)" />
+                  <circle cx={lx} cy={ly} r={Math.min(s*0.05 + 0.9, 3.5)} fill="#fffbe8" />
+                </g>)}
+              </g>
             </g>
           );
         })}
