@@ -64,11 +64,11 @@ add(26.44, 26.64, N(300));      add(26.84, 27.04, N(315));
 add(27.20, 27.44, N(330));
 add(27.44, 31.08, () => <Clip src="tr/gorgeF.mp4" from={0} />);
 // --- акт 2: макет ---
-add(31.08, 31.52, () => <Clip src="tr/graWide.mp4" />);
-add(31.60, 32.52, () => <Clip src="tr/graPole.mp4" />);
-add(32.56, 33.48, () => <Clip src="tr/graPole2.mp4" />);
-add(33.52, 34.00, (d) => <><Clip src="tr/graWide.mp4" from={14} /><Spaced text="автономно" dur={d} size={50} weight={300} sp0={0.5} sp1={0.6} /></>);
-add(34.04, 34.56, (d) => <><Clip src="tr/graPoleLit.mp4" /><Spaced text="от солнца" dur={d} size={50} weight={300} sp0={0.5} sp1={0.6} /></>);
+add(31.08, 31.52, () => <Clip src="tr/pole-panel.mp4" from={30} />);
+add(31.60, 32.52, () => <Clip src="tr/pole-mast.mp4" from={20} />);
+add(32.56, 33.48, () => <Clip src="tr/pole-arms.mp4" from={30} />);
+add(33.52, 34.00, (d) => <><Clip src="tr/pole-on.mp4" from={10} /><Spaced text="автономно" dur={d} size={50} weight={300} sp0={0.5} sp1={0.6} y={30} /></>);
+add(34.04, 34.56, (d) => <><Clip src="tr/pole-hero.mp4" from={40} /><Spaced text="от солнца" dur={d} size={50} weight={300} sp0={0.5} sp1={0.6} y={30} /></>);
 add(34.56, 35.60, (d) => <Black><Spaced text="опора 12 м · каждые 25 м" dur={d} size={24} weight={300} sp0={0.35} sp1={0.45} /></Black>);
 const Card = (from, big, small) => (d) => <><Clip src="tr/graIgnite.mp4" from={from} />
   <Spaced text={big} dur={d} size={120} weight={800} sp0={0.02} sp1={0.04} y={46} color="#ffd9a0"
@@ -118,7 +118,7 @@ add(51.60, 60.20, (d) => <><Smoke warm dur={d} />
 const Grain = () => { const f = useCurrentFrame();
   return <AbsoluteFill style={{opacity: 0.08, mixBlendMode: 'overlay', backgroundImage: `url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='600' height='600'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.9' seed='${f % 40}'/></filter><rect width='600' height='600' filter='url(%23n)'/></svg>")`}} />; };
 
-export const TrailerCut = ({letterbox = true}) => (
+export const TrailerCut = ({letterbox = true, music = 'boom-trailer-music.wav'}) => (
   <AbsoluteFill style={{background: '#000'}}>
     {S.map(([a, b, el], i) => { const from = fr(a), d = Math.max(1, fr(b) - from);
       return <Sequence key={i} from={from} durationInFrames={d}>{el(d)}</Sequence>; })}
@@ -126,6 +126,6 @@ export const TrailerCut = ({letterbox = true}) => (
     <AbsoluteFill style={{background: 'radial-gradient(ellipse at 50% 50%, transparent 60%, rgba(0,0,0,0.5) 100%)'}} />
     {letterbox && <><div style={{position: 'absolute', left: 0, right: 0, top: 0, height: '12.2%', background: '#000'}} />
       <div style={{position: 'absolute', left: 0, right: 0, bottom: 0, height: '12.2%', background: '#000'}} /></>}
-    <Audio src={staticFile('boom-trailer-music.wav')} />
+    <Audio src={staticFile(music)} />
   </AbsoluteFill>
 );
