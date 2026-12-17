@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Раскадровка трейлера «Боом»</title>
+<meta name="claude:search" content="Раскадровка минутного трейлера о солнечном освещении горной трассы: кадр за кадром с таймингом по музыке 120 BPM, описанием, текстом на экране, звуком и источником. Тёмная страница с превью кадров и эскизами, лентой времени и списком того, что осталось снять или отрисовать. Похожа на storyboard или shot list для видеопродакшна.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#16171a;--panel:#202226;--line:#33363c;--ink:#ecebe8;--mute:#9a9da3;--warm:#f2ad55;--new:#f2ad55;--fix:#7fb0d9;--ok:#8fc49a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+header{padding:40px 0 18px}
+h1{font-size:clamp(32px,5vw,50px);line-height:1.05;margin:0 0 12px;font-weight:800}
+.lead{color:var(--mute);max-width:760px;margin:0}
+.facts{display:flex;flex-wrap:wrap;gap:28px;margin:22px 0 6px}
+.facts b{display:block;font-size:30px;line-height:1.1}
+.facts span{color:var(--mute);font-size:14px}
+.tl{position:relative;height:54px;margin:26px 0 8px;border-radius:6px;overflow:hidden;background:#0d0e10}
+.tl a{position:absolute;top:0;bottom:0;border-right:1px solid var(--bg);display:block}
+.tl a:hover{filter:brightness(1.3)}
+.tl .ok{background:#3c4a40}.tl .fix{background:#36495a}.tl .new{background:var(--new)}
+.ticks{display:flex;justify-content:space-between;color:var(--mute);font-size:13px}
+.acts{display:flex;gap:0;margin-top:6px;font-size:13px;color:var(--mute)}
+.acts div{border-left:1px solid var(--line);padding-left:6px}
+.legend{display:flex;flex-wrap:wrap;gap:18px;margin:16px 0 0;font-size:14px;color:var(--mute)}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px}
+h2{font-size:28px;line-height:1.1;margin:46px 0 6px}
+.sub{color:var(--mute);margin:0 0 18px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:18px}
+.shot{background:var(--panel);border-radius:10px;overflow:hidden;display:flex;flex-direction:column;border-top:3px solid var(--line)}
+.shot.new{border-top-color:var(--new)}.shot.fix{border-top-color:var(--fix)}.shot.ok{border-top-color:var(--ok)}
+.pic{aspect-ratio:2.35/1;background:#0b0c0e;position:relative;overflow:hidden}
+.pic img,.pic svg{width:100%;height:100%;object-fit:cover;display:block}
+.pic .n{position:absolute;left:10px;top:8px;font-weight:800;font-size:20px;text-shadow:0 1px 6px #000}
+.pic .st{position:absolute;right:8px;top:8px;font-size:12px;font-weight:700;padding:2px 8px;border-radius:20px;background:#000a}
+.st.new{color:var(--new)}.st.fix{color:var(--fix)}.st.ok{color:var(--ok)}
+.body{padding:12px 14px 14px;display:flex;flex-direction:column;gap:6px}
+.time{font-size:13px;color:var(--mute)}
+.time b{color:var(--ink);font-weight:700}
+.shot h3{margin:0;font-size:18px;line-height:1.25}
+.shot p{margin:0;font-size:15px}
+.row{font-size:14px;color:var(--mute)}
+.row b{color:var(--ink);font-weight:600}
+.onscreen{color:var(--warm);font-weight:700;letter-spacing:.02em}
+.todo{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:18px;margin-bottom:60px}
+.todo div{background:var(--panel);border-radius:10px;padding:16px}
+.todo h3{margin:0 0 8px;font-size:18px}
+.todo ul{margin:0;padding-left:18px;font-size:15px}
+.todo li{margin:4px 0}
+.who{font-size:13px;color:var(--mute);margin-top:8px}
+.note{font-size:13px;color:var(--mute);margin-top:8px}
+@media (prefers-reduced-motion:no-preference){.shot{transition:transform .15s}.shot:hover{transform:translateY(-2px)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <h1>Раскадровка трейлера «Боом»</h1>
+  <p class="lead">Минута на музыке 120 BPM, в ритме разобранного референса. Кадры разные: карта, реальная дорога, модель светильника, инфографика, место установки на дороге, пролёт над ущельем. Каждая склейка стоит на ударе.</p>
+  <div class="facts" id="facts"></div>
+  <div class="tl" id="tl" aria-label="Лента времени, 61 секунда"></div>
+  <div class="ticks"><span>0 с</span><span>10</span><span>20</span><span>30</span><span>40</span><span>50</span><span>61 с</span></div>
+  <div class="acts" id="acts"></div>
+  <div class="legend"><span><i style="background:#3c4a40"></i>готово</span><span><i style="background:#36495a"></i>есть, доработать</span><span><i style="background:var(--new)"></i>новый кадр</span></div>
+</header>
+
+<h2>Кадр за кадром</h2>
+<p class="sub">Время — по музыке из референса. Цифры на экране взяты из предпроектной проработки.</p>
+<div class="grid" id="grid"></div>
+
+<h2>Что осталось сделать</h2>
+<p class="sub">Сгруппировано по тому, кто и чем делает.</p>
+<div class="todo">
+  <div><h3>Google Earth Studio</h3><ul>
+    <li>Зум с орбиты на Боомское ущелье (кадр 4): .esp пришлю</li>
+    <li>shot1 км 101 и shot2 км 136 (уже есть .esp): рендер MP4 + JSON-трекинг</li>
+    <li>Вид сверху на дорогу для кадра «где стоит» (17)</li></ul>
+    <p class="who">Делаете вы: облачный рендер MP4 и экспорт JSON, как для shot3.</p></div>
+  <div><h3>3D-модель светильника</h3><ul>
+    <li>Детальная опора: мачта 12 м, панель 500 Вт, консоли 2 × 1,5 м, два светильника</li>
+    <li>Студийные кадры 8–11: панель днём, проезд по мачте, консоли снизу, включение, облёт</li>
+    <li>Разрез дороги (17): опора по оси, пятна света перекрываются без тёмных мест</li></ul>
+    <p class="who">Делаю я, в том же 3D, что макет.</p></div>
+  <div><h3>Инфографика</h3><ul>
+    <li>Карточки 13–16: 2 840 опор, 0 км ЛЭП, 7,6 млн сом в год, −809 т металла, 500 Вт, 25 м</li>
+    <li>Каждая цифра «отщёлкивается» на ударе, фоном макет или однотон</li></ul>
+    <p class="who">Делаю я, в Remotion.</p></div>
+  <div><h3>Нужно от вас</h3><ul>
+    <li>Чертёж или фото светильника и консоли: где аккумулятор и контроллер</li>
+    <li>Подтвердить цифры для экрана (кадры 13–16)</li>
+    <li>Логотип Blue Carbon в векторе для концевой карточки</li>
+    <li>Музыка: лицензия на трек референса или делаем свою в 120 BPM</li></ul></div>
+</div>
+</div>
+
+<script>
+{
+const S = [
+ // [номер, начало, конец, акт, статус, заголовок, картинка, камера/движение, текст на экране, звук, источник]
+ [1, 0.00, 3.64, 'Вступление', 'ok', 'Слова на чёрном', 'img:words', 'Слова вспыхивают на ударах, разрядка букв сжимается', 'BLUE CARBON · TRADING · COMPANY · ПРЕДСТАВЛЯЕТ', 'лёгкие удары на каждое слово', 'Remotion, готово'],
+ [2, 3.64, 10.88, 'Вступление', 'ok', 'Название на дыму', 'img:title', 'Дым медленно плывёт, буквы расходятся в 1,9 раза', 'БООМСКОЕ УЩЕЛЬЕ / автономное солнечное освещение · км 101–172', 'эмбиент, затихает', 'Remotion, готово'],
+ [3, 10.88, 11.44, 'Вступление', 'ok', 'Удар: 71 километр', 'img:km71', 'Чёрное, цифра на ударе', '71 КИЛОМЕТР', 'самый сильный удар вступления, 11.04', 'Remotion, готово'],
+ [4, 11.44, 17.24, 'Акт 1 · где', 'new', 'Зум с орбиты на ущелье', 'svg:map', 'Земля → Кыргызстан → Иссык-Куль → Боомское ущелье; трасса прорисовывается тёплой линией от км 101 до км 172', 'КМ 101 → КМ 172', 'ровный пульс, тиканье', 'Google Earth Studio + наша линия трассы поверх'],
+ [5, 17.24, 19.56, 'Акт 1 · проблема', 'fix', 'Дорога днём: км 101 и км 136', 'img:day', 'Низкая погоня за дорогой, два разных места, чёрное между ними 480 мс', '—', 'удар на каждой склейке, начинается райзер', 'GES: shot1, shot2 (рендер нужен), shot3 есть'],
+ [6, 20.04, 27.44, 'Акт 1 · проблема', 'fix', 'Та же дорога ночью, слова', 'img:night', 'Чередование день ↔ ночь, склейки ускоряются до 160 мс', 'НОЧЬ 14,5 ЧАСА · 71 КМ БЕЗ СВЕТА · СЕЛЕВЫЕ ЗОНЫ · ГОРЫ', 'райзер растёт до 3 кГц', 'те же кадры GES, затемнённые'],
+ [7, 27.44, 31.08, 'Акт 1 · вдох', 'fix', 'Силуэт ущелья, трасса тёмная', 'img:sil-km118', 'Медленный пролёт, лёгкий крен; на 29–31 с тишина', '—', 'тишина 2 с перед вторым актом', '3D силуэт км 118, отрендерить движение'],
+ [8, 31.08, 31.52, 'Акт 2 · решение', 'new', 'Панель 500 Вт днём', 'svg:panel', 'Макро сверху на солнечную панель, по ней бежит блик, солнце идёт по дуге', '—', 'удар, начинается бас', '3D-модель светильника'],
+ [9, 31.60, 32.52, 'Акт 2 · решение', 'new', 'Проезд вниз по мачте 12 м', 'svg:mast', 'Камера скользит от панели вниз по мачте, сбоку растёт метка высоты', '12 М', 'щелчок чёрного 1 кадр', '3D-модель светильника'],
+ [10, 32.56, 33.48, 'Акт 2 · решение', 'new', 'Консоли 2 × 1,5 м снизу', 'svg:arms', 'Взгляд снизу вверх: две консоли и два светильника на фоне неба', '2 × 1,5 М', 'щелчок', '3D-модель светильника'],
+ [11, 33.52, 34.56, 'Акт 2 · решение', 'fix', 'Светильник включается', 'img:polelit', 'Сумерки, светильники загораются, тёплые пятна на асфальте; облёт опоры', 'АВТОНОМНО / ОТ СОЛНЦА', 'удары 34.04 и 34.54', 'макет есть, нужна детальная модель'],
+ [12, 34.56, 35.60, 'Акт 2 · решение', 'ok', 'Пауза-титр', 'svg:black', 'Чёрное, одна строка', 'ОДНА ОПОРА — ДВА СВЕТИЛЬНИКА', 'низкий удар', 'Remotion'],
+ [13, 35.60, 36.56, 'Акт 2 · цифры', 'new', '2 840 опор', 'svg:count', 'Счётчик бежит до 2 840, на фоне ряд опор уходит в перспективу', '2 840 ОПОР', 'удар', 'Remotion-инфографика'],
+ [14, 36.64, 37.60, 'Акт 2 · цифры', 'new', '0 км ЛЭП', 'svg:nolep', 'Линия ЛЭП вдоль трассы и 36 подстанций зачёркиваются и исчезают', '0 КМ ЛЭП · 0 ПОДСТАНЦИЙ', 'удар', 'Remotion-инфографика'],
+ [15, 37.68, 38.52, 'Акт 2 · цифры', 'new', '7,6 млн сом в год', 'svg:money', 'Счёт за электроэнергию обнуляется', '7,6 МЛН СОМ В ГОД — НЕ ПЛАТИМ', 'удар', 'Remotion-инфографика'],
+ [16, 38.60, 39.52, 'Акт 2 · цифры', 'new', 'Три быстрые цифры', 'svg:quick', 'По 400, 200 и 160 мс, ускорение', '−809 Т МЕТАЛЛА · 500 ВТ · 25 М', 'удары 38.54, 39.04, 39.30', 'Remotion-инфографика'],
+ [17, 39.60, 41.56, 'Акт 2 · где стоит', 'new', 'Место установки на дороге', 'svg:section', 'Зум сверху с GES на полотно → переход в 3D-разрез: опора по оси, консоли над полосами, пятна света перекрываются', 'ОПОРА ПО ОСИ ДОРОГИ · ШАГ 25 М', 'широкий удар 39.60', 'GES сверху + 3D-разрез'],
+ [18, 41.68, 43.44, 'Акт 2 · свет', 'fix', 'Дорога загорается под удары', 'img:ignite', 'Четыре склейки по 0,36–0,48 с: км 101, 136, 166 и макет; опоры вспыхивают на каждом ударе', '—', 'удары 42.06, 42.56, 43.06', 'shot3 есть, shot1 и shot2 нужны'],
+ [19, 43.44, 47.60, 'Кульминация', 'ok', 'Пролёт, засвет, строб, вспышка', 'img:gorge', 'Свет бежит вперёд по ущелью, кадр высветляется, строб по 1 кадру, белая вспышка', '—', 'второй райзер, строб, удар 47.24', '3D пролёт F, готово'],
+ [20, 47.60, 51.44, 'Кульминация', 'fix', 'Вся трасса сверху', 'svg:top', 'Камера отъезжает вверх: все 71 км трассы горят цепочкой огней в ущелье', 'СВЕТ НА ВСЕЙ ТРАССЕ', 'тишина', 'новый 3D-кадр сверху, титр готов'],
+ [21, 51.60, 60.20, 'Финал', 'fix', 'Концевая карточка', 'img:end', 'Тёплый дым, проявление', 'BLUE CARBON · Автономное солнечное освещение Боомского ущелья · км 101–172 · предпроектная проработка, декабрь 2026', 'финальный низкий удар 51.38, хвост', 'нужен логотип в векторе'],
+];
+const L = 61;
+const W = 'stroke="#f2ad55" fill="none" stroke-width="3" stroke-linecap="round"';
+const G = 'stroke="#c9ccd1" fill="none" stroke-width="2.5" stroke-linecap="round"';
+const T = (x, y, s, t, c = '#ecebe8', w = 800) => `<text x="${x}" y="${y}" fill="${c}" font-family="Manrope" font-weight="${w}" font-size="${s}" text-anchor="middle">${t}</text>`;
+const pole = (x, y, h, on) => `<path ${G} d="M${x} ${y}v-${h}M${x-0.18*h} ${y-h*0.93}h${0.36*h}"/><rect x="${x-0.14*h}" y="${y-h*1.07}" width="${0.28*h}" height="${0.08*h}" fill="#4a5568" transform="rotate(-12 ${x} ${y-h})"/>` + (on ? `<circle cx="${x-0.18*h}" cy="${y-h*0.92}" r="${0.05*h}" fill="#f2ad55"/><circle cx="${x+0.18*h}" cy="${y-h*0.92}" r="${0.05*h}" fill="#f2ad55"/><path d="M${x-0.18*h} ${y-h*0.9}L${x-0.6*h} ${y}H${x+0.6*h}L${x+0.18*h} ${y-h*0.9}Z" fill="#f2ad55" opacity=".16"/>` : '');
+const SK = {
+  black: () => T(300, 135, 22, 'ОДНА ОПОРА — ДВА СВЕТИЛЬНИКА', '#ecebe8', 600),
+  map: () => `<circle cx="120" cy="130" r="95" ${G} opacity=".5"/><path ${G} opacity=".5" d="M40 105q80-30 160 10M45 160q70 25 150-5"/><path ${G} d="M215 130h70" stroke-dasharray="4 8"/><rect x="300" y="40" width="270" height="175" rx="6" fill="#26292e"/><path d="M330 170q40-40 70-30t60-50 70-35" ${W}/><circle cx="330" cy="170" r="5" fill="#f2ad55"/><circle cx="530" cy="55" r="5" fill="#f2ad55"/>` + T(340, 198, 14, 'км 101', '#f2ad55', 700) + T(535, 85, 14, 'км 172', '#f2ad55', 700),
+  panel: () => `<circle cx="480" cy="60" r="22" fill="#f2ad55" opacity=".9"/><path d="M380 70q100-60 200 0" ${W} stroke-dasharray="3 7" opacity=".6"/><g transform="translate(300 160) skewX(-25)"><rect x="-150" y="-50" width="300" height="100" fill="#2b3a55" stroke="#8fa6cf" stroke-width="2"/><path d="M-100 -50v100M-50 -50v100M0 -50v100M50 -50v100M100 -50v100M-150 0h300" stroke="#8fa6cf" stroke-width="1.2" opacity=".7"/></g>` + T(300, 245, 16, 'панель 500 Вт', '#9a9da3', 600),
+  mast: () => pole(300, 245, 210, false) + `<path ${W} d="M360 245v-210"/><path ${W} d="M352 245h16M352 35h16"/>` + T(410, 145, 30, '12 м', '#f2ad55'),
+  arms: () => `<path ${G} d="M300 250V110M200 100h200"/><rect x="185" y="100" width="30" height="12" fill="#c9ccd1"/><rect x="385" y="100" width="30" height="12" fill="#c9ccd1"/><circle cx="200" cy="116" r="8" fill="#f2ad55"/><circle cx="400" cy="116" r="8" fill="#f2ad55"/><path ${W} d="M200 75h100M300 75h100M200 68v14M300 68v14M400 68v14"/>` + T(250, 62, 16, '1,5 м', '#f2ad55', 700) + T(350, 62, 16, '1,5 м', '#f2ad55', 700),
+  count: () => [0,1,2,3,4,5,6,7,8].map(i => pole(80 + i*52, 240 - i*6, 120 - i*9, true)).join('') + T(300, 70, 52, '2 840', '#ecebe8') + T(300, 98, 16, 'опор', '#9a9da3', 600),
+  nolep: () => `<path ${G} d="M40 90q90 40 180 0t180 0 160 0" opacity=".55"/>${[60,220,380,540].map(x => `<path ${G} opacity=".55" d="M${x} 210V80M${x-18} 95h36"/>`).join('')}<path d="M30 230L570 40" stroke="#e05a4f" stroke-width="5"/>` + T(300, 150, 46, '0 км ЛЭП', '#ecebe8') + T(300, 180, 16, '0 подстанций вместо 36', '#9a9da3', 600),
+  money: () => T(300, 120, 54, '7,6 млн', '#ecebe8') + T(300, 152, 17, 'сом в год за электроэнергию', '#9a9da3', 600) + `<path d="M170 100h260" stroke="#f2ad55" stroke-width="5"/>` + T(300, 210, 26, '0', '#f2ad55'),
+  quick: () => T(110, 140, 34, '−809 т', '#ecebe8') + T(300, 140, 34, '500 Вт', '#ecebe8') + T(480, 140, 34, '25 м', '#f2ad55') + T(110, 170, 14, 'металла', '#9a9da3', 600) + T(300, 170, 14, 'панель', '#9a9da3', 600) + T(480, 170, 14, 'шаг', '#9a9da3', 600),
+  section: () => `<rect x="60" y="215" width="480" height="14" fill="#3a3d43"/><path d="M300 215v-6M180 222h60M360 222h60" stroke="#ecebe8" stroke-width="2" stroke-dasharray="10 8"/>` + pole(300, 215, 160, true) + `<path ${W} d="M90 245h420" stroke-dasharray="2 6" opacity=".6"/>` + T(160, 255, 13, 'полоса', '#9a9da3', 600) + T(440, 255, 13, 'полоса', '#9a9da3', 600) + T(300, 40, 15, 'опора по оси · консоли над полосами', '#f2ad55', 700),
+  top: () => `<path d="M30 220q70-30 110-10t100-60 120-20 90-60 120-40" ${W} stroke-width="5"/><path d="M30 220q70-30 110-10t100-60 120-20 90-60 120-40" stroke="#f2ad55" stroke-width="16" fill="none" opacity=".18"/><path ${G} opacity=".35" d="M20 160q90-60 180-20t180-70 200-40M30 255q120-20 220-60t200-40 130-60"/>` + T(300, 250, 24, 'СВЕТ НА ВСЕЙ ТРАССЕ', '#ecebe8'),
+};
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const stName = {ok: 'готово', fix: 'доработать', new: 'новый кадр'};
+const pic = p => p.startsWith('img:') ? `<img src="img/${p.slice(4)}.jpg" alt="" loading="lazy">` : `<svg viewBox="0 0 600 255" role="img" aria-hidden="true"><rect width="600" height="255" fill="#101114"/>${SK[p.slice(4)]()}</svg>`;
+const fmt = x => x.toFixed(2).replace('.', ',');
+document.getElementById('grid').innerHTML = S.map(([n, a, b, act, st, title, p, cam, txt, snd, src]) => `
+  <article class="shot ${st}" id="shot-${n}">
+    <div class="pic">${pic(p)}<span class="n">${n}</span><span class="st ${st}">${stName[st]}</span></div>
+    <div class="body">
+      <div class="time"><b>${fmt(a)}–${fmt(b)} с</b> · ${Math.round((b - a)*1000)} мс · ${esc(act)}</div>
+      <h3>${esc(title)}</h3>
+      <p>${esc(cam)}</p>
+      ${txt !== '—' ? `<div class="row">На экране: <span class="onscreen">${esc(txt)}</span></div>` : ''}
+      <div class="row">Звук: <b>${esc(snd)}</b></div>
+      <div class="row">Источник: <b>${esc(src)}</b></div>
+    </div>
+  </article>`).join('');
+document.getElementById('tl').innerHTML = S.map(([n, a, b, , st, title]) => `<a class="${st}" href="#shot-${n}" title="${n}. ${esc(title)}" style="left:${a/L*100}%;width:${(b-a)/L*100}%"></a>`).join('');
+const acts = [['Вступление', 0, 11.44], ['Акт 1: где и в чём проблема', 11.44, 31.08], ['Акт 2: решение и цифры', 31.08, 47.6], ['Финал', 47.6, 61]];
+document.getElementById('acts').innerHTML = acts.map(([t, a, b]) => `<div style="width:${(b-a)/L*100}%">${t}</div>`).join('');
+const c = k => S.filter(s => s[4] === k).length;
+document.getElementById('facts').innerHTML = [[S.length, 'кадров'], ['61 с', '120 BPM'], [c('ok'), 'готово'], [c('fix'), 'доработать'], [c('new'), 'новых']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+addEventListener('claude:export', e => e.detail.setRows('#grid', S.map(s => ({'№': s[0], 'Время': `${fmt(s[1])}–${fmt(s[2])} с`, 'Акт': s[3], 'Статус': stName[s[4]], 'Кадр': s[5], 'Движение': s[7], 'На экране': s[8], 'Звук': s[9], 'Источник': s[10]}))));
+}
+</script>
+</body>
+</html>
