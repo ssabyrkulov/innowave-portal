@@ -9,7 +9,7 @@ GES = json.load(open(f'ges-{SHOT}.json'))['cameraFrames'] if os.path.exists(f'ge
 RS = 6371010.0
 S0 = M.km_s({'shot1-km101': 101.4, 'shot2-km136': 135.7, 'shot3-km166': 165.6, 'gorge-high': 125.0}[SHOT])
 # высокий пролёт над ущельем: 15 с, км 121 → 129, камера на 3600 м над морем, сзади-сверху
-GORGE = dict(frames=451, s_from=-4000, s_to=4000, alt=3600, back=2600, ahead=3200, smooth=1200)
+GORGE = dict(frames=451, s_from=-4000, s_to=4000, alt=3600, back=2600, ahead=7000, up=600, smooth=1200)  # взгляд почти к горизонту — хребты в дымке
 def ecef(lo, la, h):
     lo, la = math.radians(lo), math.radians(la)
     return ((RS+h)*math.cos(la)*math.cos(lo), (RS+h)*math.cos(la)*math.sin(lo), (RS+h)*math.sin(la))
@@ -29,7 +29,7 @@ def off(lo, la, hd, d):
 R1 = lambda v: [round(x, 1) for x in v]
 
 # рельеф: сетка вокруг дороги, шаг STEP м, от -W до +W поперёк и вдоль (по востоку/северу)
-STEP, HALF = (70, 14000) if SHOT == 'gorge-high' else (60, 9000)
+STEP, HALF = (40, 12000) if SHOT == 'gorge-high' else (60, 9000)
 n = 2*HALF//STEP + 1
 pos = []
 for j in range(n):
@@ -37,6 +37,18 @@ for j in range(n):
         e, nn = -HALF + i*STEP, -HALF + j*STEP
         lo = LO0 + math.degrees(e/(M.R*math.cos(p0))); la = LA0 + math.degrees(nn/M.R)
         pos += R1(local(lo, la, M.elev(lo, la)))
+# дальний пояс гор (грубее, тайлы z11) — чтобы до горизонта были хребты в дымке; на 8 м ниже, ближняя сетка поверх
+outer, on = [], 0
+if SHOT == 'gorge-high':
+    OST, OH = 250, 40000; on = 2*OH//OST + 1
+    M.Z = 11; M._tiles.clear()
+    for j in range(on):
+        for i in range(on):
+            e, nn = -OH + i*OST, -OH + j*OST
+            lo = LO0 + math.degrees(e/(M.R*math.cos(p0))); la = LA0 + math.degrees(nn/M.R)
+            inside = abs(e) < HALF-400 and abs(nn) < HALF-400   # под ближней сеткой — утопить, чтобы не протыкал долины
+            outer += [round(v) for v in local(lo, la, M.elev(lo, la) - (400 if inside else 8))]
+    M.Z = 13; M._tiles.clear()
 # дорога: лента шириной 22 м, от -1 до +12 км
 road, dist = [], []
 for s in range(int(S0-(6000 if SHOT == 'gorge-high' else 1000)), int(min(S0+16000, M.cum[-1])), 20):
@@ -45,6 +57,15 @@ for s in range(int(S0-(6000 if SHOT == 'gorge-high' else 1000)), int(min(S0+1600
     for d in (-11, 11):
         road += R1(local(*off(lo, la, hd+90, d), g+0.6))
     dist.append(round(s-S0))
+# врезка дороги в рельеф: полка 30 м, дальше откос 45°, чтобы склоны сетки не закрывали дорогу
+for k in range(len(road)//6):
+    cx, cy, cz = [(road[6*k+i] + road[6*k+3+i])/2 for i in range(3)]
+    ci, cj = round((cx+HALF)/STEP), round((-cz+HALF)/STEP)
+    for j in range(cj-3, cj+4):
+        for i in range(ci-3, ci+4):
+            if not (0 <= i < n and 0 <= j < n): continue
+            v = 3*(j*n+i); d = math.hypot(pos[v]-cx, pos[v+2]-cz)
+            if d < 120: pos[v+1] = min(pos[v+1], round(cy - 1.5 + max(0, d-30), 1))
 # опоры каждые 25 м
 poles = []
 for s in range(int(S0-(6000 if SHOT == 'gorge-high' else 1000)), int(min(S0+16000, M.cum[-1])), 25):
@@ -73,7 +94,7 @@ else:  # нет экспорта Earth Studio — камера из той же 
         def pose(f):
             x = f/(G['frames']-1); s = S0 + G['s_from'] + (G['s_to']-G['s_from'])*(0.15*ease(x) + 0.85*x)
             clo, cla = sm(s-G['back']); tlo, tla = sm(s+G['ahead'])
-            return M.camera((cla, clo, G['alt']), (tla, tlo, M.elev(tlo, tla)))
+            return M.camera((cla, clo, G['alt']), (tla, tlo, M.elev(tlo, tla) + G['up']))
         NF = G['frames']
     else:
         pose = M.SHOTS[SHOT]; NF = M.DUR+1
@@ -88,6 +109,6 @@ else:  # нет экспорта Earth Studio — камера из той же 
         right = comb(math.cos(h), -math.sin(h), 0)
         C = ecef(lo, la, al)
         cams.append(R1(local_vec([a-b for a, b in zip(C, O)])) + [round(v, 5) for a in (right, down, fwd) for v in local_vec(a)])
-json.dump({'grid': n, 'terrain': pos, 'road': road, 'roadDist': dist, 'poles': poles, 'cams': cams,
+json.dump({'grid': n, 'terrain': pos, 'ogrid': on, 'outer': outer, 'h0': round(H0, 1), 'road': road, 'roadDist': dist, 'poles': poles, 'cams': cams,
            'fov': GES[0]['fovVertical'] if GES else 20}, open(f'scene3d-{SHOT}.json', 'w'), separators=(',', ':'))
 print('сетка', n, 'x', n, 'опор', len(poles), 'кадров', len(cams))
