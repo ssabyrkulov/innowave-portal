@@ -7,7 +7,9 @@ SHOT = sys.argv[1] if len(sys.argv) > 1 else 'shot3-km166'
 import os
 GES = json.load(open(f'ges-{SHOT}.json'))['cameraFrames'] if os.path.exists(f'ges-{SHOT}.json') else None
 RS = 6371010.0
-S0 = M.km_s({'shot1-km101': 101.4, 'shot2-km136': 135.7, 'shot3-km166': 165.6, 'gorge-high': 125.0}[SHOT])
+KM = SHOT.startswith('km')   # km118 и т. п. — сцена для кадров без камеры (камера задаётся в Remotion)
+BIG = SHOT == 'gorge-high' or KM
+S0 = M.km_s(float(SHOT[2:])) if KM else M.km_s({'shot1-km101': 101.4, 'shot2-km136': 135.7, 'shot3-km166': 165.6, 'gorge-high': 125.0}[SHOT])
 # высокий пролёт над ущельем: 15 с, км 121 → 129, камера на 3600 м над морем, сзади-сверху
 GORGE = dict(frames=451, s_from=-4000, s_to=4000, alt=3600, back=2600, ahead=7000, up=600, smooth=1200)  # взгляд почти к горизонту — хребты в дымке
 def ecef(lo, la, h):
@@ -29,7 +31,7 @@ def off(lo, la, hd, d):
 R1 = lambda v: [round(x, 1) for x in v]
 
 # рельеф: сетка вокруг дороги, шаг STEP м, от -W до +W поперёк и вдоль (по востоку/северу)
-STEP, HALF = (40, 12000) if SHOT == 'gorge-high' else (60, 9000)
+STEP, HALF = ((40, 12000) if SHOT == 'gorge-high' else (40, 9000)) if BIG else (60, 9000)
 n = 2*HALF//STEP + 1
 pos = []
 for j in range(n):
@@ -39,7 +41,7 @@ for j in range(n):
         pos += R1(local(lo, la, M.elev(lo, la)))
 # дальний пояс гор (грубее, тайлы z11) — чтобы до горизонта были хребты в дымке; на 8 м ниже, ближняя сетка поверх
 outer, on = [], 0
-if SHOT == 'gorge-high':
+if BIG:
     OST, OH = 250, 40000; on = 2*OH//OST + 1
     M.Z = 11; M._tiles.clear()
     for j in range(on):
@@ -51,7 +53,7 @@ if SHOT == 'gorge-high':
     M.Z = 13; M._tiles.clear()
 # дорога: лента шириной 22 м, от -1 до +12 км
 road, dist = [], []
-for s in range(int(S0-(6000 if SHOT == 'gorge-high' else 1000)), int(min(S0+16000, M.cum[-1])), 20):
+for s in range(int(max(S0-(6000 if BIG else 1000), M.K0)), int(min(S0+(7000 if KM else 16000), M.cum[-1])), 20):
     lo, la = M.at(s); hd = M.bearing(M.at(s-20), M.at(s+20)); lo, la = off(lo, la, hd+90, -2.5)
     g = min(M.elev(*off(lo, la, hd+90, d)) for d in (-40, -20, 0, 20, 40))
     for d in (-11, 11):
@@ -68,7 +70,7 @@ for k in range(len(road)//6):
             if d < 120: pos[v+1] = min(pos[v+1], round(cy - 1.5 + max(0, d-30), 1))
 # опоры каждые 25 м
 poles = []
-for s in range(int(S0-(6000 if SHOT == 'gorge-high' else 1000)), int(min(S0+16000, M.cum[-1])), 25):
+for s in range(int(max(S0-(6000 if BIG else 1000), M.K0)), int(min(S0+(7000 if KM else 16000), M.cum[-1])), 25):
     lo, la = M.at(s); hd = M.bearing(M.at(s-20), M.at(s+20)); lo, la = off(lo, la, hd+90, -2.5)
     g = min(M.elev(*off(lo, la, hd+90, d)) for d in (-40, -20, 0, 20, 40))
     poles.append(R1(local(lo, la, g)) + [round(hd, 1), round(s-S0)])
@@ -78,7 +80,9 @@ def rot(ax, a):
     return {'x': [[1,0,0],[0,c,-s_],[0,s_,c]], 'y': [[c,0,s_],[0,1,0],[-s_,0,c]], 'z': [[c,-s_,0],[s_,c,0],[0,0,1]]}[ax]
 mul = lambda A, B: [[sum(A[i][k]*B[k][j] for k in range(3)) for j in range(3)] for i in range(3)]
 cams = []
-if GES:
+if KM:
+    pass
+elif GES:
     for c in GES:
         r = c['rotation']; Mx = mul(mul(rot('x', r['x']), rot('y', r['y'])), rot('z', r['z']))
         ax = [local_vec([Mx[i][j] for i in range(3)]) for j in range(3)]
