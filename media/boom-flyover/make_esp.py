@@ -24,27 +24,42 @@ def sample(sec):
         out.append(tuple(cr(*[ks[j][part][d] for j in idx], t) for d in range(3)))
     return out
 
-# План: 0–3 с висим над Кеминым (как в образце), 3–8 с опускаемся и разворачиваемся
-# вертикально вниз над км 101, 8–35 с летим строго над дорогой до км 172, дорога идёт вверх по кадру.
+# План: 0–3 с висим над Кеминым (как в образце), 3–8 с снижаемся и заходим за дорогу на км 101,
+# 8 с – конец: «погоня» сверху-сзади — камера позади и выше точки на дороге, смотрит вперёд по ходу.
 at, cum, K0, bearing = ns['at'], ns['cum'], ns['K0'], ns['bearing']
 INTRO = camera(*KEYS[0][1:])            # lo, la, al, pan, tilt первого кадра
-T_DOWN, ALT, TILT, LOOK = 240, 4500, 0, 6000  # кадр выхода на дорогу, высота над морем, наклон, сглаживание курса (м)
+FLIGHT = 60                              # секунд над дорогой (км 101→172)
+T_DOWN = LEAD + 150                      # кадр выхода на дорогу
+DUR = T_DOWN + FLIGHT*FPS
+H, BACK, LOOK = 1400, 1900, 6000         # высота над дорогой, отступ назад (м), сглаживание курса (м)
+RAMP = 0.08                              # доля полёта на разгон и торможение
 ease = lambda x: x*x*(3-2*x)
-def road_heading(s):
-    return bearing(at(s-LOOK), at(s+LOOK))
+def progress(x):                         # путь при скорости-трапеции: плавный старт и финиш
+    v = 1/(1-RAMP)
+    if x < RAMP: return v*x*x/(2*RAMP)
+    if x > 1-RAMP: return 1 - v*(1-x)**2/(2*RAMP)
+    return v*(x - RAMP/2)
+road_elev = lambda s: 1330 + (1620-1330)*(s-K0)/(cum[-1]-K0)  # дорога: ~1330 м у Кемина → ~1620 у Балыкчы
+def offset(lo, la, hd, d):              # точка в d метрах по курсу hd
+    R = 6371008.8; b = math.radians(hd)
+    return (lo + math.degrees(d*math.sin(b)/(R*math.cos(math.radians(la)))),
+            la + math.degrees(d*math.cos(b)/R))
 def road_pose(f):
-    x = ease((f-T_DOWN)/(DUR-T_DOWN))
-    s = K0 + x*(cum[-1]-K0)
-    lo, la = at(s)
-    return lo, la, ALT, road_heading(s), TILT
+    s = K0 + progress((f-T_DOWN)/(DUR-T_DOWN))*(cum[-1]-K0)
+    hd = bearing(at(s-LOOK), at(s+LOOK))
+    tlo, tla = at(s)
+    lo, la = offset(tlo, tla, hd, -BACK)
+    return camera((la, lo, road_elev(s)+H), (tla, tlo, road_elev(s)))
 def pose(f):
     if f <= LEAD: return INTRO
     if f >= T_DOWN: return road_pose(f)
     x = ease((f-LEAD)/(T_DOWN-LEAD)); a, b = INTRO, road_pose(T_DOWN)
     dp = (b[3]-a[3]+180) % 360 - 180
     return tuple(a[i]+(b[i]-a[i])*x for i in range(3)) + (a[3]+dp*x, a[4]+(b[4]-a[4])*x)
+esp['settings']['duration'] = esp['scenes'][0]['duration'] = DUR
+esp['playbackManager']['range']['end'] = DUR
 
-frames = [0] + list(range(LEAD, T_DOWN, 30)) + list(range(T_DOWN, DUR, 15)) + [DUR]
+frames = [0] + list(range(LEAD, T_DOWN, 30)) + list(range(T_DOWN, DUR, 20)) + [DUR]
 rows, prev_pan = [], None
 for f in frames:
     lo, la, al, pan, tilt = pose(f)
