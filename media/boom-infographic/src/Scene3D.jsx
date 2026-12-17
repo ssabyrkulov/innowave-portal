@@ -11,26 +11,51 @@ let data = d2;
 
 // Стилизованная ночная модель Боома: рельеф по карте высот, изолинии, дорога и опоры.
 const terrainMat = new THREE.ShaderMaterial({
-  uniforms: {uFogNear: {value: 3000}, uFogFar: {value: 16000}},
+  uniforms: {uFogNear: {value: 3000}, uFogFar: {value: 16000}, uStyle: {value: 0}},
   vertexShader: `
     varying vec3 vPos; varying vec3 vN; varying float vDepth;
     void main(){ vPos = position; vN = normal;
       vec4 mv = modelViewMatrix*vec4(position,1.0); vDepth = -mv.z; gl_Position = projectionMatrix*mv; }`,
   fragmentShader: `
-    uniform float uFogNear, uFogFar;
+    uniform float uFogNear, uFogFar; uniform int uStyle;
     varying vec3 vPos; varying vec3 vN; varying float vDepth;
     void main(){
       vec3 n = normalize(vN); if (n.y < 0.0) n = -n;
       float moon = max(dot(n, normalize(vec3(-0.6, 0.45, 0.65))), 0.0);
+      float sun = max(dot(n, normalize(vec3(-0.5, 0.7, 0.5))), 0.0);
       float slope = clamp(1.0 - n.y, 0.0, 1.0);
-      vec3 col = mix(vec3(0.012,0.017,0.034), vec3(0.20,0.25,0.38), pow(moon, 1.6));
-      col += vec3(0.02,0.03,0.05) * slope;
       float y = vPos.y; float w = fwidth(y);
       float l1 = 1.0 - smoothstep(0.0, w*1.1, abs(fract(y/20.0 + 0.5) - 0.5)*20.0);
       float l2 = 1.0 - smoothstep(0.0, w*1.4, abs(fract(y/100.0 + 0.5) - 0.5)*100.0);
-      col += vec3(0.08,0.16,0.32) * (0.35*l1 + 0.9*l2);
+      vec2 q = vPos.xz / 120.0; vec2 wq = fwidth(q);
+      vec2 g2 = 1.0 - smoothstep(vec2(0.0), wq*1.0, abs(fract(q + 0.5) - 0.5));
+      float wire = max(g2.x, g2.y);
+      float hN = clamp((y + 100.0) / 1300.0, 0.0, 1.0);
+      vec3 col; vec3 fogC;
+      if (uStyle == 0) {            // A: ночная топокарта
+        col = mix(vec3(0.012,0.017,0.034), vec3(0.20,0.25,0.38), pow(moon, 1.6));
+        col += vec3(0.02,0.03,0.05)*slope + vec3(0.08,0.16,0.32)*(0.35*l1 + 0.9*l2);
+        fogC = vec3(0.008,0.012,0.022);
+      } else if (uStyle == 1) {     // B: голограмма / каркас
+        col = vec3(0.0,0.01,0.02) + vec3(0.0,0.05,0.07)*moon;
+        col += vec3(0.05,0.65,0.85)*0.55*wire*(0.4 + 0.6*moon);
+        fogC = vec3(0.0,0.0,0.01);
+      } else if (uStyle == 2) {     // C: макет из гипса (день)
+        col = vec3(0.80,0.81,0.83)*(0.45 + 0.6*sun);
+        col -= vec3(0.10)*l2*0.6;
+        fogC = vec3(0.86,0.88,0.91);
+      } else if (uStyle == 3) {     // D: лунный реализм
+        vec3 low = vec3(0.10,0.12,0.08), mid = vec3(0.16,0.13,0.10), top = vec3(0.55,0.58,0.65);
+        vec3 base = hN < 0.6 ? mix(low, mid, hN/0.6) : mix(mid, top, (hN-0.6)/0.4);
+        col = base*(0.25 + 1.5*pow(moon, 1.2))*vec3(0.8,0.9,1.2);
+        fogC = vec3(0.02,0.03,0.06);
+      } else {                      // E: золото на чёрном
+        col = vec3(0.012)*(0.5 + moon);
+        col += vec3(0.85,0.62,0.25)*(0.18*l1 + 0.75*l2)*(0.35 + 0.65*moon);
+        fogC = vec3(0.0);
+      }
       float fog = smoothstep(uFogNear, uFogFar, vDepth);
-      col = mix(col, vec3(0.008,0.012,0.022), fog);
+      col = mix(col, fogC, fog);
       gl_FragColor = vec4(col, 1.0);
     }`,
   side: THREE.DoubleSide,
@@ -120,13 +145,14 @@ const reachAt = (t, beats, reach, r0) => {   // на каждом ударе с�
   beats.forEach((b, i) => { const x = Math.min(1, Math.max(0, (t - b) / 0.15)); if (x > 0) r = (i ? reach[i-1] : r0) + (reach[i] - (i ? reach[i-1] : r0)) * x; });
   return r;
 };
-export const Scene3D = ({shot = 'gorge-high', fov = 30, beats = [], reach = [], r0 = -99999, audio}) => {
-  data = SCENES[shot];
+export const Scene3D = ({shot = 'gorge-high', fov = 30, beats = [], reach = [], r0 = -99999, audio, style = 0}) => {
+  data = SCENES[shot]; terrainMat.uniforms.uStyle.value = style;
+  const bgs = ['linear-gradient(#020409, #0a1020)', 'linear-gradient(#000, #001018)', 'linear-gradient(#dfe5ee, #c9d2df)', 'linear-gradient(#03060f, #0d1630)', '#000'];
   const f = useCurrentFrame(); const {width, height} = useVideoConfig(); const t = f / 30;
   const r = beats.length ? reachAt(t, beats, reach, r0) : 99999;
   let flash = 0; for (const b of beats) { const x = t - b; if (x >= 0 && x < 0.5) flash = Math.max(flash, 1 - x/0.5); }
   return (
-    <AbsoluteFill style={{background: 'linear-gradient(#020409, #0a1020)'}}>
+    <AbsoluteFill style={{background: bgs[style]}}>
       {audio && <Audio src={staticFile(audio)} volume={(fr) => Math.min(1, Math.max(0, (450 - fr)/30))} />}
       <ThreeCanvas width={width} height={height} linear flat>
         <Cam f={f} fov={fov} />
