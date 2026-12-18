@@ -119,20 +119,20 @@ const Interlude = ({clips}) => {
 const I1 = [ // после титула: сама опора и светильник
   {video:'real/lamp-turn.mp4', from:24, len:96, kicker:'Светильник', text:'480 светодиодов в четырёх модулях', sub:'Blue Carbon BCT-SESM-1.0 · 36 000 лм'},
   {imgs:['real/lamp_top_0.jpg', 'real/lamp_macro_1.jpg'], len:72, kicker:'Устройство', text:'Алюминиевый радиатор, LED-модули, линза из поликарбоната'},
-  {src:'panel-under', from:20, len:66, kicker:'Питание', text:'Над светильниками — солнечная панель, под ней аккумулятор', sub:'работает от −40 до +70 °C'},
+  {video:'real/road/panel-under.mp4', from:0, len:66, kicker:'Питание', text:'Над светильниками — солнечная панель, под ней аккумулятор', sub:'работает от −40 до +70 °C'},
 ];
 const I2 = [ // после сравнения схем: опора по оси, две консоли
-  {src:'arms', from:10, len:66, kicker:'Один ряд по оси', text:'Две консоли по 1,5 м: одна опора светит на обе стороны'},
-  {src:'row-dolly', from:20, len:90, text:'Опора 12 м, светильники по обе стороны оси'},
+  {video:'real/road/arms.mp4', from:0, len:66, kicker:'Один ряд по оси', text:'Две консоли по 1,5 м: одна опора светит на обе стороны'},
+  {video:'real/road/row-dolly.mp4', from:0, len:90, text:'Опора 12 м, светильники по обе стороны оси'},
 ];
 const I3 = [ // после выбора шага: 25 м без провалов посередине
-  {src:'span-top', from:42, len:78, kicker:'Шаг 25 м', text:'Пятна света перекрываются', sub:'Расчётная картина освещённости, упрощённая модель'},
-  {src:'span-side', from:6, len:72, kicker:'Шаг 25 м', text:'Посередине пролёта свет не проваливается — тёмных пятен нет'},
-  {src:'span-drive', from:20, len:84, text:'Так дорогу видит водитель'},
+  {video:'real/road/span-top.mp4', from:0, len:78, kicker:'Шаг 25 м', text:'Пятна света перекрываются', sub:'Рендер по упрощённой кривой силы света светильника'},
+  {video:'real/road/span-side.mp4', from:0, len:72, kicker:'Шаг 25 м', text:'Посередине пролёта свет не проваливается — тёмных пятен нет'},
+  {video:'real/road/span-drive.mp4', from:0, len:84, text:'Так дорогу видит водитель'},
 ];
 const I4 = [ // перед финалом: ряд опор крупно
-  {src:'row-tele', from:0, len:84, text:'2 840 опор на 71 километре'},
-  {src:'row-low', from:10, len:66},
+  {video:'real/road/row-tele.mp4', from:0, len:84, text:'2 840 опор на 71 километре'},
+  {video:'real/road/row-low.mp4', from:0, len:66},
 ];
 
 // ---------------- scenes
