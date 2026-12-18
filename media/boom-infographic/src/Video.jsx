@@ -118,7 +118,7 @@ const Interlude = ({clips}) => {
 };
 const I1 = [ // после титула: сама опора и светильник
   {video:'real/lamp-turn.mp4', from:24, len:96, kicker:'Светильник', text:'480 светодиодов в четырёх модулях', sub:'Blue Carbon BCT-SESM-1.0 · 36 000 лм'},
-  {imgs:['real/lamp_top_0.jpg', 'real/lamp_macro_1.jpg'], len:72, kicker:'Устройство', text:'Алюминиевый радиатор, LED-модули, линза из поликарбоната'},
+  {video:'real/lamp-exploded.mp4', from:0, len:300, kicker:'Устройство', text:'Алюминиевый радиатор, LED-модули, линза из поликарбоната'},
   {video:'real/road/panel-under.mp4', from:0, len:66, kicker:'Питание', text:'Над светильниками — солнечная панель, под ней аккумулятор', sub:'работает от −40 до +70 °C'},
 ];
 const I2 = [ // после сравнения схем: опора по оси, две консоли

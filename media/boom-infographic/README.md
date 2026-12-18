@@ -4,7 +4,8 @@
 Боомского ущелья (км 101 — км 172). Цифры взяты из презентации
 «Boom_prezentaciya_proekta_3.pdf».
 
-- `out/boom-infographic-v4.mp4` — актуальная версия: все 3D-вставки фотореалистичные (Blender/Cycles): светильник и сцена дороги в ущелье (`public/real/road/`, `blender/road_scene.py`).
+- `out/boom-infographic-v5.mp4` — актуальная версия: как v4, но в первой 3D-вставке вместо двух статичных кадров «Устройство» — разнесённый вид и сборка светильника (`public/real/lamp-exploded.mp4`, 10 с).
+- `out/boom-infographic-v4.mp4` — все 3D-вставки фотореалистичные (Blender/Cycles): светильник и сцена дороги в ущелье (`public/real/road/`, `blender/road_scene.py`).
 - `out/boom-infographic-v3.mp4` — как v2, но в первой 3D-вставке фотореалистичный светильник.
 - `out/boom-infographic-v2.mp4` — предыдущая версия, 2:05: озвучка ускорена в 1,35 раза (`public/fast/`),
   добавлены 4 вставки с 3D-моделью опоры по паспорту BCT-SESM-1.0 (`src/PoleModel.jsx`, рендеры в `public/tr/pm/`).
