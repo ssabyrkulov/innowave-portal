@@ -10,11 +10,13 @@ from collections import defaultdict
 from datetime import date, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import or_
 from sqlalchemy.orm import Session
 
 from .. import models, onec
 from ..database import get_db
 from ..deps import get_current_user
+from .ledger import base_scope
 from .returns import returns_without_lines
 
 router = APIRouter(prefix="/purchases", tags=["purchases"])
@@ -266,6 +268,46 @@ def _product_keys(db: Session):
     return key_of, canon, info
 
 
+def _regrade_moves(db: Session, org: str, until: date | None = None,
+                   since: date | None = None) -> list[dict]:
+    """Ручные операции 1С по товарным счетам (16xx) — пересорт и прочие
+    корректировки штук мимо документов.
+
+    Пересорт в 1С делают «Операцией, введённой вручную»: Дт 1610 один размер,
+    Кт 1610 другой. Документных выгрузок у неё нет, поэтому расчёт по
+    документам её не видел, и после пересорта ONE (01.11: L −700, XL −350 →
+    S +1 050) строки разошлись с отчётом 1С ровно на эти числа. Источник —
+    журнал проводок управленки: там у операции есть и товар, и количество.
+
+    Возвращает движения со знаком: дебет товарного счёта — приход (+),
+    кредит — расход (−). Операция внутри одного счёта даёт пару строк, и по
+    фирме в сумме они гасятся — меняется только раскладка по позициям."""
+    L = models.LedgerEntry
+    q = base_scope(models.org_scope(db.query(L), L, org), "upr").filter(
+        or_(L.doc.like("Операция%"), L.doc.like("операция%")),
+        or_(L.debit_account.like("16%"), L.credit_account.like("16%")))
+    if until is not None:
+        q = q.filter(L.date <= until)
+    if since is not None:
+        q = q.filter(L.date >= since)
+    out: list[dict] = []
+    for r in q.all():
+        for acc, sub, wh, qty, sign in (
+                (r.debit_account, r.debit_sub, r.debit_sub2, r.debit_qty, 1),
+                (r.credit_account, r.credit_sub, r.credit_sub2, r.credit_qty, -1)):
+            if not (acc or "").startswith("16") or not sub or not qty:
+                continue
+            out.append({"date": r.date, "doc": r.doc, "product": sub,
+                        "warehouse": wh, "delta": sign * float(qty)})
+    return out
+
+
+def _stock_qty(e: dict) -> float:
+    """Расчётный остаток позиции: одна формула на все карточки."""
+    return (e["purchased"] + e["received"] - e["sold"] + e["returned"]
+            - e["written_off"] + e.get("regraded", 0.0))
+
+
 def _calc_stock(db: Session, org: str, until: date | None = None,
                 key_of=None) -> dict[str, dict]:
     """Расчётные остатки по нормализованной номенклатуре — «как должно быть».
@@ -296,7 +338,7 @@ def _calc_stock(db: Session, org: str, until: date | None = None,
             e = agg[key] = {"name": product or "(без названия)",
                             "purchased": 0.0, "sold": 0.0, "returned": 0.0,
                             "written_off": 0.0, "received": 0.0,
-                            "has_purchase": False}
+                            "regraded": 0.0, "has_purchase": False}
         return e
 
     for p in scope(db.query(models.Purchase), models.Purchase).all():
@@ -315,6 +357,9 @@ def _calc_stock(db: Session, org: str, until: date | None = None,
     # спрятать в «поступило» то, что закупкой не является.
     for r in scope(db.query(models.StockReceipt), models.StockReceipt).all():
         entry(r.product, r.product_guid)["received"] += float(r.qty or 0)
+    # Пересорт — ручные операции по товарным счетам из журнала проводок.
+    for m in _regrade_moves(db, org, until=until):
+        entry(m["product"])["regraded"] += m["delta"]
     return agg
 
 
@@ -324,11 +369,13 @@ def stock_calc(
     _: models.User = Depends(get_current_user),
     org: str = "all",
 ):
-    """Расчётные остатки: поступило + оприходовано − продано + возвраты − списано.
+    """Расчётные остатки: поступило + оприходовано − продано + возвраты − списано
+    ± пересорт.
 
     Списания теперь выгружаются (ВыгрузкаСпис) и вычитаются наравне с
     продажами — раньше их приходилось считать невидимой погрешностью, и
-    расчёт был заведомо верхней оценкой. Инвентаризации и пересорт всё ещё
+    расчёт был заведомо верхней оценкой. Пересорт берётся из ручных операций
+    журнала проводок (отдельной выгрузки у него нет). Инвентаризации всё ещё
     не выгружаются, так что расхождение с фактическими остатками теперь
     показывает именно их. Продажи Innowave выгружаются документами без
     товарных строк — расчёт работает там, где продажи построчные."""
@@ -356,9 +403,7 @@ def stock_calc(
     cut = onec_at.date() if onec_at else None
     agg_at = _calc_stock(db, org, until=cut, key_of=key_of) if cut else agg
 
-    def qty_of(e):
-        return (e["purchased"] + e["received"] - e["sold"]
-                + e["returned"] - e["written_off"])
+    qty_of = _stock_qty
 
     future_excluded = round(sum(qty_of(e) for e in agg.values())
                             - sum(qty_of(e) for e in agg_at.values()), 1) \
@@ -401,6 +446,7 @@ def stock_calc(
             "sold": round(e["sold"], 1),
             "returned": round(e["returned"], 1),
             "written_off": round(e["written_off"], 1),
+            "regraded": round(e["regraded"], 1),
             "onec_qty": round(o["qty"], 1) if o else None,
             "onec_amount": round(o["amount"], 2) if o else None,
             "diff_onec": (round(calc_at - o["qty"], 1)
@@ -421,7 +467,7 @@ def stock_calc(
         rows.append({
             "product": canon.get(okey) or o["name"],
             "group": pinfo.get(okey, {}).get("group"), "purchased": 0, "received": 0, "sold": 0,
-            "returned": 0, "written_off": 0, "calc_qty": None,
+            "returned": 0, "written_off": 0, "regraded": 0, "calc_qty": None,
             "onec_qty": round(o["qty"], 1), "onec_amount": round(o["amount"], 2),
             "diff_onec": None, "unmatched": False,
         })
@@ -454,6 +500,7 @@ def stock_calc(
             "sold": round(sum(r["sold"] for r in rows), 1),
             "returned": round(sum(r["returned"] for r in rows), 1),
             "written_off": round(sum(r["written_off"] for r in rows), 1),
+            "regraded": round(sum(r["regraded"] for r in rows), 1),
             "calc_qty": round(sum(r["calc_qty"] or 0 for r in rows), 1),
             "onec_qty": round(sum(r["onec_qty"] or 0 for r in rows), 1),
             "onec_amount": round(sum(r["onec_amount"] or 0 for r in rows), 2),
@@ -512,6 +559,20 @@ def stock_moves(
     collect(models.ReturnLine, "return", 1, "client")
     # У списания вместо контрагента — субконто: видно, куда ушёл товар.
     collect(models.WriteOff, "writeoff", -1, "subconto")
+    # Пересорт: ручная операция по товарному счёту. Количество со знаком —
+    # одна операция у одного размера приход, у другого расход.
+    for m in _regrade_moves(db, org, since=since):
+        if key_of(m["product"]) != key:
+            continue
+        moves.append({
+            "kind": "regrade",
+            "date": m["date"].isoformat(),
+            "qty": round(m["delta"], 1),
+            "delta": round(m["delta"], 1),
+            "doc": m["doc"],
+            "party": None,
+            "warehouse": m["warehouse"],
+        })
 
     moves.sort(key=lambda m: (m["date"], m["kind"]), reverse=True)
 
@@ -597,8 +658,7 @@ def stock_compare(
     rows = []
     for key in set(calc) | set(onec) | set(sd):
         c = calc.get(key)
-        calc_qty = (round(c["purchased"] + c["received"] - c["sold"]
-                          + c["returned"] - c["written_off"], 1) if c else None)
+        calc_qty = round(_stock_qty(c), 1) if c else None
         name = (canon.get(key) or (c and c["name"]) or onec_names.get(key)
                 or sd_names.get(key) or "—")
         onec_qty = round(onec[key]["qty"], 1) if key in onec else None
