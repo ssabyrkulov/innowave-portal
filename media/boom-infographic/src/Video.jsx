@@ -1,5 +1,5 @@
 import React from 'react';
-import {AbsoluteFill, Series, Sequence, Audio, OffthreadVideo, staticFile, useCurrentFrame, interpolate, Easing, spring, useVideoConfig} from 'remotion';
+import {AbsoluteFill, Series, Sequence, Audio, OffthreadVideo, Img, staticFile, useCurrentFrame, interpolate, Easing, spring, useVideoConfig} from 'remotion';
 
 const C = {bg:'#0E1118', panel:'#171B24', line:'#262B36', y:'#F5C230', g:'#5DBB8A', o:'#E8744C', b:'#4A6E8E', t:'#E8EAED', m:'#8C929C', d:'#353B47'};
 const F = 'Inter, "DejaVu Sans", sans-serif';
@@ -81,10 +81,17 @@ const Road = ({litFrom = 0, litDur = 90, opacity = 1}) => {
 
 
 // ---- 3D-вставки без голоса (под музыку): модель опоры по паспорту BCT-SESM-1.0, рендеры src/PoleModel.jsx → public/tr/pm
-const Clip3D = ({src, from, len}) => {
+// src — рендер three.js (tr/pm), video — готовый ролик из public, imgs — фотореалистичные стоп-кадры Blender (real/) с наездом и наплывом
+const Clip3D = ({src, video, imgs, from, len}) => {
   const f = useCurrentFrame();
   const o = interpolate(f, [0, 6, len - 6, len], [0, 1, 1, 0], {extrapolateLeft:'clamp', extrapolateRight:'clamp'});
-  return <AbsoluteFill style={{opacity:o}}><OffthreadVideo src={staticFile(`tr/pm/${src}.mp4`)} startFrom={from} muted style={{width:'100%', height:'100%', objectFit:'cover'}} /></AbsoluteFill>;
+  const fill = {position:'absolute', inset:0, width:'100%', height:'100%', objectFit:'cover'};
+  if (imgs) { const seg = len / imgs.length;
+    return <AbsoluteFill style={{opacity:o}}>{imgs.map((im, i) => {
+      const a = i === 0 ? 1 : interpolate(f, [i*seg - 8, i*seg + 8], [0, 1], {extrapolateLeft:'clamp', extrapolateRight:'clamp'});
+      const z = interpolate(f, [i*seg - 8, (i + 1)*seg + 8], [1.0, 1.07], {extrapolateLeft:'clamp', extrapolateRight:'clamp'});
+      return <Img key={i} src={staticFile(im)} style={{...fill, opacity:a, transform:`scale(${z})`}} />; })}</AbsoluteFill>; }
+  return <AbsoluteFill style={{opacity:o}}><OffthreadVideo src={staticFile(video || `tr/pm/${src}.mp4`)} startFrom={from} muted style={{width:'100%', height:'100%', objectFit:'cover'}} /></AbsoluteFill>;
 };
 const Caption = ({kicker, text, sub, len}) => {
   const f = useCurrentFrame();
@@ -110,8 +117,8 @@ const Interlude = ({clips}) => {
   </AbsoluteFill>;
 };
 const I1 = [ // после титула: сама опора и светильник
-  {src:'lamp-orbit', from:20, len:96, kicker:'Светильник', text:'480 светодиодов в четырёх модулях', sub:'Blue Carbon BCT-SESM-1.0 · 36 000 лм'},
-  {src:'lamp-explode', from:40, len:72, kicker:'Устройство', text:'Алюминиевый радиатор, LED-модули, линза из поликарбоната'},
+  {video:'real/lamp-turn.mp4', from:24, len:96, kicker:'Светильник', text:'480 светодиодов в четырёх модулях', sub:'Blue Carbon BCT-SESM-1.0 · 36 000 лм'},
+  {imgs:['real/lamp_top_0.jpg', 'real/lamp_macro_1.jpg'], len:72, kicker:'Устройство', text:'Алюминиевый радиатор, LED-модули, линза из поликарбоната'},
   {src:'panel-under', from:20, len:66, kicker:'Питание', text:'Над светильниками — солнечная панель, под ней аккумулятор', sub:'работает от −40 до +70 °C'},
 ];
 const I2 = [ // после сравнения схем: опора по оси, две консоли
