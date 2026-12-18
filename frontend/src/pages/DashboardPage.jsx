@@ -348,7 +348,7 @@ function StockSourcesCard() {
 // источник; когда факт появится, разница с ним покажет пересорт и недостачи.
 const MOVE_KINDS = {
   purchase: 'закупка', receipt: 'оприходование', sale: 'продажа',
-  return: 'возврат', writeoff: 'списание',
+  return: 'возврат', writeoff: 'списание', regrade: 'пересорт',
 }
 
 // Документы по товару под раскрытой строкой сверки. Карточка отвечает
@@ -364,7 +364,8 @@ function StockMoves({ moves, days, cut, fmt, onDays }) {
         <span className="muted">
           За {days} дн.: закупка {fmt(t.purchase)} · оприход. {fmt(t.receipt)} ·
           продажа {fmt(t.sale)} · возврат {fmt(t.return)} ·
-          списание {fmt(t.writeoff)} · итого{' '}
+          списание {fmt(t.writeoff)}
+          {t.regrade ? ` · пересорт ${t.regrade > 0 ? '+' : ''}${fmt(t.regrade)}` : ''} · итого{' '}
           <b>{moves.net > 0 ? '+' : ''}{fmt(moves.net)}</b>
         </span>
         {[30, 90, 365].map((d) => (
@@ -457,7 +458,9 @@ function CalcStockCard() {
   // Дата снапшота: движения позже неё в Δ не входят, и в раскрытии их
   // помечаем — иначе «лишний» документ выглядит расхождением.
   const cut = data.onec_updated_at ? data.onec_updated_at.slice(0, 10) : null
-  const cols = 7 + (data.has_onec ? 2 : 0)
+  const cols = 8 + (data.has_onec ? 2 : 0)
+  // Пересорт со знаком: у одного размера плюс, у другого минус.
+  const signed = (v) => (v ? `${v > 0 ? '+' : '−'}${fmt(Math.abs(v))}` : '—')
   if (rows.length === 0) return null
   return (
     <div className="chart-card">
@@ -481,6 +484,9 @@ function CalcStockCard() {
               <th className="num">Продано</th>
               <th className="num">Возвраты</th>
               <th className="num">Списано</th>
+              <th className="num" title="Ручные операции 1С по счёту товаров: пересорт размеров и прочие корректировки">
+                Пересорт
+              </th>
               <th className="num">Расчётный остаток</th>
               {data.has_onec && <th className="num">Остаток 1С</th>}
               {data.has_onec && <th className="num">Δ</th>}
@@ -500,6 +506,7 @@ function CalcStockCard() {
                   <td className="num">{fmt(r.sold)}</td>
                   <td className="num">{fmt(r.returned)}</td>
                   <td className="num">{r.written_off ? `−${fmt(r.written_off)}` : '—'}</td>
+                  <td className="num">{signed(r.regraded)}</td>
                   <td className={`num ${(r.calc_qty ?? 0) < 0 ? 'neg' : ''}`}>
                     <b>{r.calc_qty == null ? '—' : fmt(r.calc_qty)}</b>
                   </td>
@@ -534,6 +541,7 @@ function CalcStockCard() {
               <td className="num"><b>{fmt(data.totals.sold)}</b></td>
               <td className="num"><b>{fmt(data.totals.returned)}</b></td>
               <td className="num"><b>{fmt(data.totals.written_off)}</b></td>
+              <td className="num"><b>{signed(data.totals.regraded)}</b></td>
               <td className="num"><b>{fmt(data.totals.calc_qty)}</b></td>
               {data.has_onec && <td className="num"><b>{fmt(data.totals.onec_qty)}</b></td>}
               {data.has_onec && (
