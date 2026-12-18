@@ -4,6 +4,13 @@ import sys, bpy
 blend, out, spec = sys.argv[-3:]
 bpy.ops.wm.open_mainfile(filepath=blend)
 sc = bpy.context.scene
+# софтбоксы не видны камере напрямую (иначе белые пятна при ракурсах снизу); свет на деталях и отражения не меняются
+for ob in sc.objects:
+    if ob.type == 'LIGHT': ob.visible_camera = False
+# циклорама матовая: глянцевый лак отражал софтбоксы пятнами за светильником
+bs = bpy.data.materials['cyc'].node_tree.nodes['Principled BSDF']
+bs.inputs['Coat Weight'].default_value = 0.0; bs.inputs['Roughness'].default_value = 0.9
+bs.inputs['Base Color'].default_value = (0.0035, 0.0039, 0.0048, 1)  # темнее, чтобы фон остался тёмным без лака
 sc.render.resolution_x, sc.render.resolution_y = 1280, 720
 sc.cycles.device = 'CPU'; sc.cycles.samples = 32
 sc.render.image_settings.file_format = 'PNG'
