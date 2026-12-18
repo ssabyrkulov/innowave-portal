@@ -18,6 +18,7 @@ ap.add_argument('--res', default='1920x1080')
 ap.add_argument('--on', type=float, default=0.0, help='яркость LED 0..1')
 ap.add_argument('--frames', default='')
 ap.add_argument('--blend', default='')
+ap.add_argument('--norender', action='store_true', help='только сохранить .blend (для сцены дороги)')
 args = ap.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else sys.argv[1:])
 
 L, W, T = 1.1178, 0.3238, 0.1094
@@ -262,6 +263,7 @@ rw, rh = map(int, args.res.split('x')); sc.render.resolution_x, sc.render.resolu
 sc.view_settings.view_transform = 'AgX'; sc.view_settings.look = 'AgX - Medium High Contrast'
 sc.render.image_settings.file_format = 'PNG' if args.out.endswith('.png') else 'JPEG'
 if args.blend: bpy.ops.wm.save_as_mainfile(filepath=args.blend)
+if args.norender: sys.exit(0)
 if args.frames:
     a, b = map(int, args.frames.split('-'))
     for f in range(a, b + 1):
