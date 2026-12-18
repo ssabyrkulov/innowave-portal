@@ -13,3 +13,12 @@ python lamp_bct_sesm.py --shot turn --res 1280x720 --samples 32 --frames 1-120 -
 ```
 Кадры: `hero`, `top`, `bottom`, `side`, `macro`, `turn` (облёт сверху вниз, LED загораются на 70–92 кадре).
 `render_real.sh` рендерит всё подряд.
+
+## Разнесённый вид и сборка (240 кадров, 24 кадр/с)
+```bash
+python lamp_bct_sesm.py --norender --blend base.blend
+python make_local.py base.blend anim.py lamp_exploded.blend
+python render_exploded.py lamp_exploded.blend ../out/real/exploded/f####.png 1-240   # 1280x720, 32 spp
+ffmpeg -framerate 24 -i ../out/real/exploded/f%04d.png -c:v libx264 -crf 18 -pix_fmt yuv420p ../out/real/lamp-exploded.mp4
+```
+`render_exploded.py` скрывает софтбоксы от камеры и делает циклораму матовой (иначе блики на фоне при ракурсах снизу).
