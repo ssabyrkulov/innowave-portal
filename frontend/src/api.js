@@ -308,6 +308,7 @@ export const api = {
   // Проекты Blue Carbon: этапы объектов и деньги по журналу проводок.
   bcProjects: () => request('/projects/bluecarbon'),
   bcProjectMark: (body) => request('/projects/bluecarbon/mark', { method: 'PUT', body }),
+  bcProjectTerms: (body) => request('/projects/bluecarbon/terms', { method: 'PUT', body }),
   // Остаток по каждому складу: наш расчёт против снапшота 1С.
   stockByWarehouse: () => request('/stock-transfers/by-warehouse'),
   // Полная себестоимость импорта: инвойс + таможня из ГТД + доп. расходы.

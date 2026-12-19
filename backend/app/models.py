@@ -1689,5 +1689,12 @@ class BCProjectMark(Base):
     install: Mapped[str | None] = mapped_column(String, nullable=True)
     installed_on: Mapped[date | None] = mapped_column(Date, nullable=True)
     note: Mapped[str | None] = mapped_column(String, nullable=True)
+    # Условия оплаты. Без них просрочка считается по общему правилу —
+    # месяц после последней отгрузки; со сроком — от этой даты; с графиком
+    # (рассрочка) — по каждому платежу графика. График — JSON-список
+    # [{"date": "2027-01-15", "amount": 500000, "note": "2-й платёж"}]:
+    # плановые оплаты покупателя нарастающим итогом против фактических.
+    pay_due: Mapped[date | None] = mapped_column(Date, nullable=True)
+    pay_plan: Mapped[str | None] = mapped_column(String, nullable=True)
     updated_by: Mapped[str | None] = mapped_column(String, nullable=True)
     updated_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

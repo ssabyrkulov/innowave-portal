@@ -14,6 +14,7 @@ Blue Carbon продаёт не коробки, а объекты: панели,
 проставляет договор.
 """
 
+import json
 from collections import defaultdict
 from datetime import date, timedelta
 
@@ -50,6 +51,75 @@ NO_OBJECT = "Расходы монтажа без объекта"
 GENERIC_CONTRACT = "основной договор"
 def _no_contract(name: str | None) -> bool:
     return "без дог" in (name or "").lower()
+
+
+def parse_plan(raw: str | None) -> list[dict]:
+    """График оплат из отметки: [{date, amount, note}] по возрастанию дат.
+    Битые строки пропускаем — график вводит человек, и одна опечатка не
+    должна ронять страницу проектов."""
+    if not raw:
+        return []
+    try:
+        items = json.loads(raw)
+    except ValueError:
+        return []
+    out = []
+    for it in items if isinstance(items, list) else []:
+        try:
+            d = date.fromisoformat(str(it.get("date")))
+            a = round(float(it.get("amount") or 0), 2)
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if a > 0:
+            out.append({"date": d, "amount": a,
+                        "note": (str(it.get("note") or "").strip() or None)})
+    return sorted(out, key=lambda x: x["date"])
+
+
+def _terms(mark, sold: float, paid: float, last_sale, today: date) -> dict:
+    """Условия оплаты и что из них следует на сегодня.
+
+    Три случая. График (рассрочка): плановые платежи нарастающим итогом
+    против всех фактических оплат покупателя — просрочено то, что по графику
+    уже должно было прийти и не пришло. Срок оплаты: весь долг просрочен со
+    следующего дня после срока. Ничего не указано — общее правило: месяц
+    после последней отгрузки."""
+    debt = sold - paid
+    plan = parse_plan(mark.pay_plan) if mark else []
+    if plan:
+        cum, rows, overdue, nxt, since = 0.0, [], 0.0, None, None
+        for it in plan:
+            cum += it["amount"]
+            covered = paid >= cum - 1
+            part = paid > cum - it["amount"] + 1 and not covered
+            due = it["date"] <= today
+            state = "paid" if covered else ("late" if due else ("part" if part else "plan"))
+            if not covered and due:
+                overdue = cum - paid
+                since = since or it["date"]
+            if not covered and not due and nxt is None:
+                nxt = {"date": it["date"].isoformat(),
+                       "amount": round(min(it["amount"], cum - paid), 2)}
+            rows.append({"date": it["date"].isoformat(), "amount": it["amount"],
+                         "note": it["note"], "cum": round(cum, 2), "state": state})
+        return {"kind": "plan", "plan": rows, "planned": round(cum, 2),
+                "overdue": round(max(overdue, 0), 2),
+                "days_overdue": (today - since).days if since and overdue > 1 else 0,
+                "next": nxt,
+                # График на меньшую сумму, чем продано, — остаток без срока.
+                "unplanned": round(max(sold - cum, 0), 2) if sold - cum > 1 else 0}
+    if mark and mark.pay_due:
+        late = debt > 1 and mark.pay_due < today
+        return {"kind": "due", "due": mark.pay_due.isoformat(),
+                "overdue": round(debt, 2) if late else 0.0,
+                "days_overdue": (today - mark.pay_due).days if late else 0,
+                "next": ({"date": mark.pay_due.isoformat(), "amount": round(debt, 2)}
+                         if debt > 1 and not late else None)}
+    due = last_sale + timedelta(days=OVERDUE_DAYS) if last_sale else None
+    late = bool(due and debt > 1 and due < today)
+    return {"kind": "default", "due": due and due.isoformat(),
+            "overdue": round(debt, 2) if late else 0.0,
+            "days_overdue": (today - due).days if late else 0, "next": None}
 
 
 def _delivery(sales: list, paid: float, mark) -> dict:
@@ -257,6 +327,12 @@ def build_projects(db: Session, today: date) -> dict:
                                "start": last_sale, "end": paid_off, "open": False})
 
         days_wait = (today - last_sale).days if (sales and debt > 1) else 0
+        mark = marks.get(p["name"])
+        terms = _terms(mark, sold, paid, last_sale, today)
+        # Со сроком или графиком «просрочено» решают условия оплаты, а не
+        # общий месяц после отгрузки: рассрочка на полгода — не просрочка.
+        custom = terms["kind"] != "default"
+        late = terms["overdue"] > 1 if custom else days_wait > OVERDUE_DAYS
         if p.get("unlinked"):
             status = "nocontract"
         elif not sales and paid > 1:
@@ -267,15 +343,14 @@ def build_projects(db: Session, today: date) -> dict:
             status = "tail"
             days_wait = 0
         elif debt > 1 and paid < 1:
-            status = "nopay" if days_wait > OVERDUE_DAYS else "waiting"
+            status = "nopay" if late else "waiting"
         elif debt > 1:
-            status = "overdue" if days_wait > OVERDUE_DAYS else "waiting"
+            status = "overdue" if late else "waiting"
         elif debt < -1:
             status = "prepaid"
         else:
             status = "closed"
 
-        mark = marks.get(p["name"])
         delivery, install = _delivery(sales, paid, mark), _install(
             p["name"], p["objects"], costs, today, mark)
         if install["state"] == "done" and install.get("date"):
@@ -308,6 +383,7 @@ def build_projects(db: Session, today: date) -> dict:
             "last_payment": last_pay and last_pay.isoformat(),
             "paid_off": paid_off and paid_off.isoformat(),
             "days_waiting": days_wait,
+            "terms": terms,
             "stages": [{**s, "start": s["start"].isoformat(),
                         "end": s["end"].isoformat()} for s in stages],
             "events": [{**e, "date": e["date"].isoformat(),
@@ -325,8 +401,16 @@ def build_projects(db: Session, today: date) -> dict:
         "sold": round(sum(x["sold"] for x in out), 2),
         "paid": round(sum(x["paid"] for x in out), 2),
         "debt": round(sum(x["debt"] for x in debt_rows), 2),
-        "overdue": round(sum(x["debt"] for x in debt_rows
+        # Просрочено — то, что уже должно было прийти: по графику это только
+        # наступившие платежи, а не весь остаток рассрочки.
+        "overdue": round(sum(min(x["terms"]["overdue"], x["debt"]) if x["terms"]["kind"] != "default"
+                             else x["debt"] for x in debt_rows
                              if x["status"] in ("overdue", "nopay")), 2),
+        # Сколько покупатели должны заплатить в ближайшие 30 дней по срокам
+        # и графикам — для прогноза денег.
+        "due_30": round(sum(x["terms"]["next"]["amount"] for x in out
+                            if x["terms"].get("next")
+                            and date.fromisoformat(x["terms"]["next"]["date"]) <= today + timedelta(days=30)), 2),
         "advances": round(sum(-x["debt"] for x in out if x["debt"] < -1), 2),
         "no_contract": sum(1 for x in out if x["no_contract"]),
         # Расходы без договора тоже уменьшают маржу: они где-то были.
