@@ -1,5 +1,7 @@
 """Проекты Blue Carbon: объекты, этапы и деньги для диаграммы Ганта."""
 
+import datetime as dt
+import json
 from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -51,6 +53,48 @@ def set_mark(
     m.delivery, m.delivered_on = body.delivery, body.delivered_on
     m.install, m.installed_on = body.install, body.installed_on
     m.note = (body.note or "").strip() or None
+    m.updated_by = user.full_name
+    m.updated_at = datetime.utcnow()
+    db.commit()
+    return {"ok": True}
+
+
+class PlanItem(BaseModel):
+    date: dt.date
+    amount: float
+    note: str | None = None
+
+
+class TermsIn(BaseModel):
+    name: str
+    pay_due: date | None = None        # срок оплаты всего долга
+    plan: list[PlanItem] = []          # график (рассрочка); пустой — без графика
+
+
+@router.put("/bluecarbon/terms")
+def set_terms(
+    body: TermsIn,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(get_current_user),
+):
+    """Условия оплаты проекта: срок или график рассрочки. Пустые — общее
+    правило (месяц после последней отгрузки). Отметки поставки и монтажа
+    не трогает."""
+    if any(i.amount <= 0 for i in body.plan):
+        raise HTTPException(400, "Сумма платежа в графике должна быть больше нуля")
+    if len({i.date for i in body.plan}) != len(body.plan):
+        raise HTTPException(400, "В графике две строки на одну дату — объедините их")
+    m = (db.query(models.BCProjectMark)
+         .filter(models.BCProjectMark.name == body.name).first())
+    if m is None:
+        m = models.BCProjectMark(name=body.name)
+        db.add(m)
+    plan = sorted(body.plan, key=lambda i: i.date)
+    m.pay_plan = json.dumps([{"date": i.date.isoformat(), "amount": round(i.amount, 2),
+                              "note": (i.note or "").strip() or None} for i in plan],
+                            ensure_ascii=False) if plan else None
+    # При графике срок всего долга не нужен: сроки — у каждого платежа.
+    m.pay_due = None if plan else body.pay_due
     m.updated_by = user.full_name
     m.updated_at = datetime.utcnow()
     db.commit()
