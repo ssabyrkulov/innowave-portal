@@ -17,7 +17,7 @@ sp = np.fft.rfft(w); fr = np.fft.rfftfreq(n, 1/sr); lo = np.fft.irfft(sp*np.exp(
 for k in range(16):
     u = t-(4.85+max(0, k*25-40)/420*1.6); m = u > 0; snd[m] += .16*.86**k*np.sin(2*np.pi*(150*u[m]+30*(1-np.exp(-u[m]*40))))*np.exp(-u[m]*34)
 subprocess.run(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'f32le', '-ar', str(sr), '-ac', '1', '-i', '-', src+'/fx.wav'], input=snd.astype(np.float32).tobytes(), check=True)
-p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', src+'/fx.wav', '-i', music, '-filter_complex', '[2:a]volume=.45,afade=t=in:d=.4,afade=t=out:st=8:d=1[m];[1:a][m]amix=2:normalize=0,alimiter=limit=.9[a]', '-map', '0:v', '-map', '[a]', '-t', '9', '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
+p = subprocess.Popen(['ffmpeg', '-y', '-loglevel', 'error', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', f'{W}x{H}', '-r', str(FPS), '-i', '-', '-i', src+'/fx.wav', '-i', music, '-filter_complex', '[2:a]volume=0.45,afade=t=in:d=0.4,afade=t=out:st=8:d=1[m];[1:a][m]amix=2:normalize=0,alimiter=limit=0.9[a]', '-map', '0:v', '-map', '[a]', '-t', '9', '-c:v', 'libx264', '-crf', '17', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], stdin=subprocess.PIPE)
 for k in range(N):
     im = Image.open(f'{src}/{k:04d}.png').convert('RGBA').resize((W, H), Image.LANCZOS); t_ = k/FPS
     for a, b, c, x, y in C:
