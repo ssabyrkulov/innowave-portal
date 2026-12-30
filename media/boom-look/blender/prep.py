@@ -1,6 +1,6 @@
 """Рельеф и трасса Боома для макета: python3 prep.py OUT.npz
 Высоты: открытые тайлы AWS Terrain (terrarium). Трасса: ../boom-flyover. Русло реки проведено по самым низким точкам рельефа (приближённо)."""
-import sys, os, math, io, heapq, urllib.request
+import sys, os, json, math, io, heapq, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np
 from PIL import Image
@@ -52,14 +52,18 @@ if len(sys.argv) > 2:
         l, r = h[4]-c, h[20]-c; best.append((min(max(l, r), 70)+min(60, -3*min(l, r)), round(float(km), 1), round(l), round(r)))
     print('кандидаты разреза (км, слева +80 м, справа)', sorted(best)[::-1][:12])
 # ---- местные сцены: ось y вдоль дороги, метры ----
-for name, km, xr, yr, st in (('in', 127.5, (-1000, 1000), (-900, 3200), 8), ('cut', float(os.environ.get('CUT', 122.6)), (-130, 130), (-90, 130), 3), ('exit', 168.3, (-3500, 6500), (-500, 11000), 25)):
+SAT = json.load(open(os.path.join(HERE, 'km127-satellite.json')))
+for name, km, xr, yr, st in (('real', 127.5, (-1000, 1000), (-900, 3200), 8), ('in', 127.5, (-1000, 1000), (-900, 3200), 8), ('cut', float(os.environ.get('CUT', 122.6)), (-130, 130), (-90, 130), 3), ('exit', 168.3, (-3500, 6500), (-500, 11000), 25)):
     lo, la, t = frame(km); n = np.array([t[1], -t[0]]); x = np.arange(xr[0], xr[1]+1, st, float); y = np.arange(yr[0], yr[1]+1, st, float); X, Y = np.meshgrid(x, y)
     E = X*n[0]+Y*t[0]; N = X*n[1]+Y*t[1]; Z = elev(lo+E/kx, la+N/ky, 13)
     p = np.array([at(K0+(km-101)*1000+s) for s in range(-600, 13000, 5) if K0+(km-101)*1000+s < K0+72000]); e, m = (p[:, 0]-lo)*kx, (p[:, 1]-la)*ky
     # плавная ось и плавный продольный профиль
     ker = np.ones(17)/17; sm = lambda v, k=ker: np.convolve(np.pad(v, len(k)//2, 'edge'), k, 'valid'); e, m = sm(e), sm(m); h = sm(sm(elev(lo+e/kx, la+m/ky, 13), np.ones(61)/61), np.ones(31)/31)
     r = np.stack([e*n[0]+m*n[1], e*t[0]+m*t[1], h], 1); z0 = h[120]; Z -= z0; r[:, 2] -= z0
-    r = r[(r[:, 1] > yr[0]-50) & (r[:, 1] < yr[1]+50) & (abs(r[:, 0]) < xr[1]+50)]
+    r0 = r.copy(); r = r[(r[:, 1] > yr[0]-50) & (r[:, 1] < yr[1]+50) & (abs(r[:, 0]) < xr[1]+50)]
+    if name == 'real':   # ось дороги, река и рельсы по спутниковому снимку
+        q = np.array(SAT['road'])
+        i = [int(np.hypot(*(r0[:, :2]-a).T).argmin()) for a in q]; r = np.c_[q, sm(r0[i, 2], np.ones(31)/31)]; r[:15, 2] = r[15, 2]; r[-15:, 2] = r[-16, 2]
     D = np.full(X.shape, 1e9); K = np.zeros(X.shape, int)
     for a in range(0, len(r), 2):
         d = np.hypot(X-r[a, 0], Y-r[a, 1]); w = d < D; D[w] = d[w]; K[w] = a
@@ -67,7 +71,16 @@ for name, km, xr, yr, st in (('in', 127.5, (-1000, 1000), (-900, 3200), 8), ('cu
     q = np.clip((D-17)/(38 if name != 'exit' else 60), 0, 1); q = q*q*(3-2*q); Z = Z*q+(r[K, 2]-.4)*(1-q)
     # русло внутри сцены: самый низкий путь снизу вверх, не ближе 34 м к оси
     riv = np.zeros((0, 3))
-    if name != 'exit':
+    if name == 'real':
+        v, hw, rl = np.array(SAT['river']), np.array(SAT['river_half']), np.array(SAT['rail']); near = lambda P, Q: np.array([np.hypot(*(Q[:, :2]-a).T).argmin() for a in P])
+        def dist(P, w):
+            d = np.full(X.shape, 1e9); k = np.zeros(X.shape, int)
+            for a in range(len(P)): e_ = np.hypot(X-P[a, 0], Y-P[a, 1]); u = e_ < d; d[u] = e_[u]; k[u] = a
+            return d, k
+        rz = r[near(rl, r), 2]; far = np.clip((np.hypot(*(rl-r[near(rl, r), :2]).T)-18)/40, 0, 1); gz = np.array([Z[np.clip(np.searchsorted(y, b), 0, len(y)-1), np.clip(np.searchsorted(x, a), 0, len(x)-1)] for a, b in rl]); lz = rz+1.2+far*np.clip(sm(gz, np.ones(41)/41)[:len(gz)]-rz, -4, 12); lz = sm(lz, np.ones(25)/25); rail = np.c_[rl, lz]
+        d1, k1 = dist(rail, 0); q = np.clip((d1-5)/22, 0, 1); q = q*q*(3-2*q); Z = np.where(D > 14, Z*q+(rail[k1, 2]-.5)*(1-q), Z)
+        wz = sm(np.minimum(r[near(v, r), 2]-7, 1e9), np.ones(41)/41); d2, k2 = dist(v, 0); q = np.clip((d2-hw[k2]-1)/14, 0, 1); q = q*q*(3-2*q); Z = np.where((D > 13) & (d1 > 5), np.minimum(Z, (wz[k2]-2)*(1-q)+Z*q), Z); riv = np.c_[v, wz]; out['real_half'], out['real_rail'] = hw, rail
+    elif name != 'exit':
         C = Z+np.where(D < 36, 400, 0); H, W = C.shape; c = C[0].copy(); B = np.zeros((H, W), int); S = 3
         for j in range(1, H):
             opt = np.stack([np.roll(c, s)+abs(s)*1.5+(1e6*((np.arange(W)-s < 0) | (np.arange(W)-s >= W))) for s in range(-S, S+1)]); a = opt.argmin(0); B[j] = np.arange(W)-(a-S); c = opt.min(0)+C[j]

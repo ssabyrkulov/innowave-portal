@@ -13,3 +13,8 @@ python3 blender/prep.py boom.npz
 BOOM=boom.npz python blender/look.py RENDERS 1,2,3,4,5,6 810x1440 28   # нужен bpy
 python3 blender/captions.py RENDERS out
 ```
+
+## Пролёт и сравнения
+- `blender/fly.py`: одна камера без склеек. `SCENE=real|in` (дорога по снимку или условная), `EX=1.0|1.35` (высота гор), `START` (метр от км 127,5).
+- `blender/unroll_sat.py`, `trace_sat.py`: снимок Esri, выпрямленный вдоль дороги, и разметка дороги, реки, рельсов в `km127-satellite.json`. Рельсы отмечены на глаз, точность несколько метров.
+- `blender/compare.py`: листы «сейчас / в реальности» в `out/compare-*.jpg`.
