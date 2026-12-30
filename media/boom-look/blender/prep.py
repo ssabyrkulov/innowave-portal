@@ -52,7 +52,7 @@ if len(sys.argv) > 2:
         l, r = h[4]-c, h[20]-c; best.append((min(max(l, r), 70)+min(60, -3*min(l, r)), round(float(km), 1), round(l), round(r)))
     print('кандидаты разреза (км, слева +80 м, справа)', sorted(best)[::-1][:12])
 # ---- местные сцены: ось y вдоль дороги, метры ----
-for name, km, xr, yr, st in (('in', 127.5, (-1000, 1000), (-300, 3200), 8), ('cut', float(os.environ.get('CUT', 122.6)), (-130, 130), (-90, 130), 3), ('exit', 168.3, (-3500, 6500), (-500, 11000), 25)):
+for name, km, xr, yr, st in (('in', 127.5, (-1000, 1000), (-900, 3200), 8), ('cut', float(os.environ.get('CUT', 122.6)), (-130, 130), (-90, 130), 3), ('exit', 168.3, (-3500, 6500), (-500, 11000), 25)):
     lo, la, t = frame(km); n = np.array([t[1], -t[0]]); x = np.arange(xr[0], xr[1]+1, st, float); y = np.arange(yr[0], yr[1]+1, st, float); X, Y = np.meshgrid(x, y)
     E = X*n[0]+Y*t[0]; N = X*n[1]+Y*t[1]; Z = elev(lo+E/kx, la+N/ky, 13)
     p = np.array([at(K0+(km-101)*1000+s) for s in range(-600, 13000, 5) if K0+(km-101)*1000+s < K0+72000]); e, m = (p[:, 0]-lo)*kx, (p[:, 1]-la)*ky
@@ -76,5 +76,5 @@ for name, km, xr, yr, st in (('in', 127.5, (-1000, 1000), (-300, 3200), 8), ('cu
         g = max(5, int(90/st)) | 1; px = x[path[::-1]]; px = sm(sm(px, np.ones(g)/g), np.ones(g)/g); pz = np.array([Z[j, np.clip(np.searchsorted(x, px[j]), 0, W-1)] for j in range(H)]); pz = np.minimum(pz, np.interp(y, *(lambda u: (u[:, 1], u[:, 2]))(r[np.argsort(r[:, 1])]))-6); pz = sm(pz, np.ones(g)/g)
         dx = abs(X-px[:, None]); w = np.clip((dx-13)/16, 0, 1); w = w*w*(3-2*w); keep = D > 19; Zn = np.minimum(Z, (pz[:, None]-1.5)*(1-w)+Z*w); Z = np.where(keep, Zn, Z); riv = np.stack([px, y, pz], 1)
     print(name, 'км', km, X.shape, 'высоты', Z.min().round(), Z.max().round(), 'река x', riv[::max(1, len(riv)//8), 0].round() if len(riv) else '-')
-    out.update({f'{name}_x': x, f'{name}_y': y, f'{name}_Z': Z, f'{name}_road': r, f'{name}_river': riv, f'{name}_z0': z0, f'{name}_D': D})
+    out.update({f'{name}_x': x, f'{name}_y': y, f'{name}_Z': Z, f'{name}_road': r, f'{name}_river': riv, f'{name}_z0': z0, f'{name}_frame': np.array([(lo-LO)*kx, (la-LA)*ky, t[0], t[1]]), f'{name}_D': D})
 np.savez_compressed(sys.argv[1], **out)
