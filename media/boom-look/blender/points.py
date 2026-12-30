@@ -6,6 +6,7 @@ def barrier(r, o0, o1, z0, z1):
 def pole1(g):   # g = сторона консоли; панель всегда смотрит одинаково
     lathe([(0, 0), (.5, 0), (.45, .28), (.2, .3), (.13, .34), (.075, 12.4), (0, 12.4)], (0, 0, 0), M.w); z = 12
     tube([(0, 0, z-2.1), (g*.12, 0, z-1.55), (g*.45, 0, z-1.05), (g*.95, 0, z-.78), (g*1.5, 0, z-.7)], .042, M.w); tube([(0, 0, z-2.65), (g*.08, 0, z-2.1), (g*.3, 0, z-1.45), (g*.62, 0, z-.97)], .026, M.w); lamp(g*1.42, 11.3, g, True); solar(12.72); box((0, -.02, 12.58), (.56, .3, .1), M.d, .01, (.314, 0, 0))
+REG = {}
 SKY = dict(day=dict(sun=2.3, world=.5, sun_rot=(52, 0, -48)), dusk=dict(bg='#5d6780', sun=.55, world=.42, sun_rot=(74, 0, -60), sun_col=(1, .74, .5)), night=dict(bg='#12161e', sun=.16, world=.34, sun_rot=(50, 0, -60), sun_col=(.6, .75, 1)))
 def build(d, mode='mid', sky='day', view=None, lamps=0, traffic=True):
     """mode: mid (разделитель), bad (по краям, красные), first (одна опора), none; lamps: сколько ближних опор светят на дорогу"""
@@ -45,31 +46,35 @@ def build(d, mode='mid', sky='day', view=None, lamps=0, traffic=True):
             F += [tuple(k+u for u in f) for f in (((0, 1, 5, 8, 4), (1, 2, 6, 5), (2, 3, 7, 9, 6), (3, 0, 4, 7), (5, 6, 9, 8), (7, 4, 8, 9)) if l > w else ((0, 1, 5, 4), (1, 2, 6, 8, 5), (2, 3, 7, 6), (3, 0, 4, 9, 7), (4, 5, 8, 9), (6, 7, 9, 8)))]
         else: F += [tuple(k+u for u in f) for f in ((0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7))]
     if V: mesh('houses', V, F, [M.house], smooth=False)
-    np_ = 0
-    if mode == 'bad':
+    np_ = 0; REG.clear(); REG.update(P=P, A=A, wd=wd, cars=[], lamps=[], edge=[], red=[], mid=[], zig=[])
+    if mode in ('bad', 'anim'):
         keep = {n: getattr(M, n) for n in ('w', 'g', 'd', 'l', 'pv', 'line', 'aglow')}; [setattr(M, n, M.red) for n in keep]; e = {g: join(lambda: pole1(g), 'bad') for g in (-1, 1)}; [setattr(M, n, m) for n, m in keep.items()]
         for v in range(-100, 1500, 25):
-            for sg in (-1, 1): inst(e[-sg], tuple(P(v, sg*(wd(v)[0]+1.2))), A(v))
-    elif mode == 'first': inst(join(lambda: pole1(-1), 'one'), tuple(P(25, wd(25)[0]+1.2)), A(25))
-    elif mode == 'mid':
+            for sg in (-1, 1): REG['red'].append((v, sg, inst(e[-sg], tuple(P(v, sg*(wd(v)[0]+1.2))), A(v))))
+    if mode == 'anim':
+        e2 = {g: join(lambda: pole1(g), 'edge') for g in (-1, 1)}
+        for v in range(-100, 1500, 25):
+            for sg in (-1, 1): REG['edge'].append((v, sg, inst(e2[-sg], tuple(P(v, sg*(wd(v)[0]+1.2))), A(v))))
+    if mode == 'first': inst(join(lambda: pole1(-1), 'one'), tuple(P(25, wd(25)[0]+1.2)), A(25))
+    if mode in ('mid', 'anim'):
         c = join(lambda: pole(True, 1.), 'pole')
         for v in range(-100, 3000, 25):
-            if wd(v)[1] > .3 and v < s[-1]: inst(c, tuple(P(v, 0)+[0, 0, .25]), A(v)); np_ += v < 1000; LP += [(v, g*1.9) for g in (-1, 1)]
+            if wd(v)[1] > .3 and v < s[-1]: REG['mid'].append((v, 0, inst(c, tuple(P(v, 0)+[0, 0, .25]), A(v)))); np_ += v < 1000; LP += [(v, g*1.9) for g in (-1, 1)]
     if os.environ.get('NARROW') == 'zigzag' or mode == 'zigzag':   # узкая дорога: одна консоль, через 25 м, стороны чередуются
         e = {g: join(lambda: pole1(g), 'pole1') for g in (-1, 1)}
         for k, v in enumerate(range(-100, 3000, 25)):
-            if wd(v)[1] <= .3 and v < s[-1]: sg = 1 if k % 2 else -1; inst(e[-sg], tuple(P(v, sg*(wd(v)[0]+1.2))), A(v)); LP.append((v, sg*(wd(v)[0]-.7)))
+            if wd(v)[1] <= .3 and v < s[-1]: sg = 1 if k % 2 else -1; REG['zig'].append((v, sg, inst(e[-sg], tuple(P(v, sg*(wd(v)[0]+1.2))), A(v)))); LP.append((v, sg*(wd(v)[0]-.7)))
     q, w = join(car, 'car'), join(lambda: car(M.d), 'car2')
     for v, lane, e in (() if not traffic else (traffic if traffic is not True else ((32, 1, q), (88, .5, w), (150, 1, q), (265, .5, q), (62, -1, q), (178, -.5, w), (330, -1, q), (470, 1, w)))):
-        a, b = wd(v); e = e or q; o = math.copysign(b+(a-b)*(.75 if abs(lane) == 1 else .27) if b > .3 else a*.48, lane); inst(e, tuple(P(v, o)+[0, 0, .12]), A(v)+(math.pi if lane < 0 else 0))
+        a, b = wd(v); e = e or q; o = math.copysign(b+(a-b)*(.75 if abs(lane) == 1 else .27) if b > .3 else a*.48, lane); REG['cars'].append((v, lane, inst(e, tuple(P(v, o)+[0, 0, .12]), A(v)+(math.pi if lane < 0 else 0))))
     def spot(pos, tgt, en, size, col, r=.15):
-        L = bpy.data.lights.new('sp', 'SPOT'); L.energy = en; L.spot_size = math.radians(size); L.spot_blend = .7; L.color = col; L.shadow_soft_size = r; o = bpy.data.objects.new('sp', L); o.location = pos; o.rotation_euler = (Vector(tgt)-Vector(pos)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o)
+        L = bpy.data.lights.new('sp', 'SPOT'); L.energy = en; L.spot_size = math.radians(size); L.spot_blend = .7; L.color = col; L.shadow_soft_size = r; o = bpy.data.objects.new('sp', L); o.location = pos; o.rotation_euler = (Vector(tgt)-Vector(pos)).to_track_quat('-Z', 'Y').to_euler(); bpy.context.collection.objects.link(o); return o
     if lamps:
-        for v, o in [q for q in LP if q[0] > -40][:lamps]: g = P(v, o); spot(g+[0, 0, 11.0], g, 2600, 140, (1, .7, .33))
+        for v, o in [q for q in LP if q[0] > -40][:lamps]: g = P(v, o); REG['lamps'].append((v, spot(g+[0, 0, 11.0], g, 2600, 140, (1, .7, .33))))
     if sky != 'day' and traffic:
-        for v, lane in [(t[0], t[1]) for t in traffic] if traffic is not True else ():
-            a, b = wd(v); o = math.copysign(b+(a-b)*(.75 if abs(lane) == 1 else .27) if b > .3 else a*.48, lane); f = 1 if lane > 0 else -1
-            for u in (-.6, .6): spot(P(v+f*2.6, o+u)+[0, 0, .9], P(v+f*34, o+u), 5200, 44, (1, .93, .8)); ball(tuple(P(v+f*2.3, o+u)+[0, 0, .85]), .13, M.hl); ball(tuple(P(v-f*2.25, o+u)+[0, 0, .95]), .11, M.tl)
+        for v, lane, c_ in REG['cars']:   # фары едут вместе с машиной
+            for u in (-.6, .6):
+                for o in (spot((u, 2.6, .9), (u, 36, 0), 5200, 44, (1, .93, .8)), ball((u, 2.3, .85), .13, M.hl), ball((u, -2.25, .95), .11, M.tl)): o.parent = c_
     if view: cam, tg, lens = view(P, wd)
     else: a = wd(0)[0]; cam, tg, lens = P(-58, -a*.8)+[0, 0, 25], P(270, 6)+[0, 0, -4], 30
     camera(sc, tuple(cam), tuple(tg), lens); sc.camera.data.clip_end = 90000; fog(*((1200, 45000) if sky == 'day' else (600, 16000)), bgc); return sc, np_

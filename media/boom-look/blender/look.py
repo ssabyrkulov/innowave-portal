@@ -130,7 +130,7 @@ def whole(night=False, haze=(95, 260), strip=False, lit=(0, 1), ex=1.35):
     rx, ry = D['rx']*k, D['ry']*k; zz = np.convolve(np.pad((D['rz']-1100)*k*ex, 6, 'edge'), np.ones(13)/13, 'valid'); pts = M.pts = np.array([(a, b, max(c, H(a, b))+.09) for a, b, c in zip(rx, ry, zz)])[::6]
     if night:
         i0, i1 = int(lit[0]*len(pts)), int(lit[1]*len(pts)); tube(pts.tolist(), .045, mat('dim', '#4a5160'))
-        if i1-i0 > 2: tube(pts[i0:i1].tolist(), .075, M.aglow)
+        if i1-i0 > 2: M.lit_ob = tube(pts[i0:i1].tolist(), .075, M.aglow)
         for p in pts[i0:i1:4]:
             L = bpy.data.lights.new('p', 'POINT'); L.energy = 9; L.color = (1, .66, .24); L.shadow_soft_size = .12; o = bpy.data.objects.new('p', L); o.location = p+np.array([0, 0, .35]); bpy.context.collection.objects.link(o)
     elif strip:
@@ -138,7 +138,7 @@ def whole(night=False, haze=(95, 260), strip=False, lit=(0, 1), ex=1.35):
         for i in (0, 1): q[:, i] = np.convolve(np.pad(q[:, i], 4, 'edge'), np.ones(9)/9, 'valid')
         ribbon(q, -.17, .17, .05, M.road); ribbon(q, -.022, .022, .062, M.a); [ribbon(q, o-.012, o+.012, .06, M.mark) for o in (-.145, .145)]; M.pts = q+np.array([0, 0, .13])
     else:
-        i1 = int(lit[1]*len(pts)); tube(pts[:i1].tolist(), .1, M.a)
+        i1 = int(lit[1]*len(pts)); M.day_ob = tube(pts[:i1].tolist(), .1, M.a)
         if i1 < len(pts)-2: tube(pts[i1:].tolist(), .05, M.g)
     camera(sc, (-17, -72, 84), (2.6, 5.5, 0), 43); fog(*haze, '#14181f' if night else BG)
     return sc, {'k101': pts[0].tolist(), 'k172': pts[-1].tolist(), 'lake': (rx[-1]+2.2, ry[-1]+1.5, (1609-1100)*k*ex)}
