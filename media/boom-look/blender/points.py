@@ -3,6 +3,9 @@ import sys
 from look import *
 def barrier(r, o0, o1, z0, z1):
     t = np.gradient(r[:, :2], axis=0); t /= np.linalg.norm(t, axis=1)[:, None]; n = np.stack([t[:, 1], -t[:, 0]], 1); k = len(r); mesh('bar', np.vstack([np.c_[r[:, :2]+n*o0, r[:, 2]+z0], np.c_[r[:, :2]+n*o1, r[:, 2]+z1]]).tolist(), [(i, k+i, k+i+1, i+1) for i in range(k-1)], [M.w])
+def pole1(g):   # g = сторона консоли; панель всегда смотрит одинаково
+    lathe([(0, 0), (.5, 0), (.45, .28), (.2, .3), (.13, .34), (.075, 12.4), (0, 12.4)], (0, 0, 0), M.w); z = 12
+    tube([(0, 0, z-2.1), (g*.12, 0, z-1.55), (g*.45, 0, z-1.05), (g*.95, 0, z-.78), (g*1.5, 0, z-.7)], .042, M.w); tube([(0, 0, z-2.65), (g*.08, 0, z-2.1), (g*.3, 0, z-1.45), (g*.62, 0, z-.97)], .026, M.w); lamp(g*1.42, 11.3, g, True); solar(12.72); box((0, -.02, 12.58), (.56, .3, .1), M.d, .01, (.314, 0, 0))
 def build(d):
     sc = setup(sun=2.3, world=.5, sun_rot=(52, 0, -48)); x, y, Z = d['x'], d['y'], d['Z']; r, s, hw, md = d['road'], d['s'], d['hw'], d['md']
     M.rel = relief('near', '#f3f1ec', '#b3aea4', 20, .9, .4); [setattr(n.inputs[1], 'default_value', .24) for n in M.rel.node_tree.nodes if n.type == 'MATH' and n.operation == 'GREATER_THAN']
@@ -43,6 +46,10 @@ def build(d):
     c = join(lambda: pole(True, 1.), 'pole'); np_ = 0
     for v in range(-100, 3000, 25):
         if wd(v)[1] > .3 and v < s[-1]: inst(c, tuple(P(v, 0)+[0, 0, .25]), A(v)); np_ += v < 1000
+    if os.environ.get('NARROW') == 'zigzag':   # узкая дорога: одна консоль, через 25 м, стороны чередуются
+        e = {g: join(lambda: pole1(g), 'pole1') for g in (-1, 1)}
+        for k, v in enumerate(range(-100, 3000, 25)):
+            if wd(v)[1] <= .3 and v < s[-1]: sg = 1 if k % 2 else -1; inst(e[-sg], tuple(P(v, sg*(wd(v)[0]+1.2))), A(v))
     q, w = join(car, 'car'), join(lambda: car(M.d), 'car2')
     for v, lane, e in ((32, 1, q), (88, .5, w), (150, 1, q), (265, .5, q), (62, -1, q), (178, -.5, w), (330, -1, q), (470, 1, w)):
         a, b = wd(v); o = math.copysign(b+(a-b)*(.75 if abs(lane) == 1 else .27) if b > .3 else a*.48, lane); inst(e, tuple(P(v, o)+[0, 0, .12]), A(v)+(math.pi if lane < 0 else 0))
