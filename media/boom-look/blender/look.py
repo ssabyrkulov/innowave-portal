@@ -114,9 +114,9 @@ near = None
 def near_fn(r):
     global near; near = lambda a, b: np.hypot(r[:, 0]-a, r[:, 1]-b).min()
 
-def whole(night=False, haze=(95, 260), strip=False):
+def whole(night=False, haze=(95, 260), strip=False, lit=(0, 1), ex=1.35):
     sc = setup('#14181f', sun=.75, world=.24, sun_col=(.6, .75, 1), sun_rot=(50, 0, 60)) if night else setup(sun=2.7, world=.55, sun_rot=(52, 0, 40), sun_col=(1, .97, .92))
-    ex = 1.35; k = .001; x, y, Z = D['x']*k, D['y']*k, D['Z']; z = (Z-1100)*k*ex; lake = (Z < 1609.5) & (np.meshgrid(x, y)[0] > D['rx'][-1]*k-3)
+    k = .001; x, y, Z = D['x']*k, D['y']*k, D['Z']; z = (Z-1100)*k*ex; lake = (Z < 1609.5) & (np.meshgrid(x, y)[0] > D['rx'][-1]*k-3)
     M.rel = relief('rel2', '#8e95a1' if night else '#f3f1ec', '#5d6572' if night else '#bdb8ae', .1*ex, .028, .5); zb = -1.3
     if night: M.side = mat('side2', '#6b727e'); M.water = mat('w2', '#31506a', .2); M.road = M.aglow
     # озеро: сглаженный берег и ровная вода
@@ -129,14 +129,17 @@ def whole(night=False, haze=(95, 260), strip=False):
     rv = D['river']*k; ker = np.ones(9)/9; rv = np.stack([np.convolve(np.pad(rv[:, i], 4, 'edge'), ker, 'valid') for i in (0, 1)], 1)[::3]; tube([(a, b, H(a, b)+.02) for a, b in rv], .055, M.water)
     rx, ry = D['rx']*k, D['ry']*k; zz = np.convolve(np.pad((D['rz']-1100)*k*ex, 6, 'edge'), np.ones(13)/13, 'valid'); pts = M.pts = np.array([(a, b, max(c, H(a, b))+.09) for a, b, c in zip(rx, ry, zz)])[::6]
     if night:
-        cu = tube(pts.tolist(), .06, M.aglow); 
-        for p in pts[::4]:
+        i0, i1 = int(lit[0]*len(pts)), int(lit[1]*len(pts)); tube(pts.tolist(), .045, mat('dim', '#4a5160'))
+        if i1-i0 > 2: tube(pts[i0:i1].tolist(), .075, M.aglow)
+        for p in pts[i0:i1:4]:
             L = bpy.data.lights.new('p', 'POINT'); L.energy = 9; L.color = (1, .66, .24); L.shadow_soft_size = .12; o = bpy.data.objects.new('p', L); o.location = p+np.array([0, 0, .35]); bpy.context.collection.objects.link(o)
     elif strip:
         q = np.array([(a, b, max(c, max(H(a+u, b+v) for u in (-.1, 0, .1) for v in (-.1, 0, .1)))) for a, b, c in zip(rx, ry, zz)])[::3]; q[:, 2] = np.convolve(np.pad(q[:, 2], 10, 'edge'), np.ones(21)/21, 'valid')
         for i in (0, 1): q[:, i] = np.convolve(np.pad(q[:, i], 4, 'edge'), np.ones(9)/9, 'valid')
         ribbon(q, -.17, .17, .05, M.road); ribbon(q, -.022, .022, .062, M.a); [ribbon(q, o-.012, o+.012, .06, M.mark) for o in (-.145, .145)]; M.pts = q+np.array([0, 0, .13])
-    else: tube(pts.tolist(), .1, M.a)
+    else:
+        i1 = int(lit[1]*len(pts)); tube(pts[:i1].tolist(), .1, M.a)
+        if i1 < len(pts)-2: tube(pts[i1:].tolist(), .05, M.g)
     camera(sc, (-17, -72, 84), (2.6, 5.5, 0), 43); fog(*haze, '#14181f' if night else BG)
     return sc, {'k101': pts[0].tolist(), 'k172': pts[-1].tolist(), 'lake': (rx[-1]+2.2, ry[-1]+1.5, (1609-1100)*k*ex)}
 def f1(): return whole()

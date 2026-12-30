@@ -23,3 +23,6 @@ python3 blender/captions.py RENDERS out
 `sat_all.py` (снимки вдоль дороги: узкие `sat_all.py DIR` и широкие `Z=17 HW=450 S1=2600 sat_all.py DIR`) → `points_prep.py` (рельеф, дорога, река, рельсы, деревья, дома) → `points.py` (кадр) → `points_sheet.py` (карточки и доска в `out/points`).
 Разметка в `points_data.py` сделана на глаз по снимкам 2022–2025 годов. Рельеф около 30 м на точку. Высота домов и деревьев условная. Нужны пакеты scipy, numpy, pillow, bpy.
 - `NARROW=zigzag points.py …`: на участках без разделителя опоры в шахматном порядке, по одному светильнику.
+
+## Раскадровка по SCRIPT-v3
+`earth_tex.py` (карта для глобуса) → `board.py` (15 кадров) → `board_sheet.py` (листы в `../boom-explainer/out/storyboard-v3`).
