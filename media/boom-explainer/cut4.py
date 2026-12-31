@@ -42,14 +42,17 @@ def extra(id_, d, P, t, D):
     if id_ == '7' and P:
         for h, s, at in ((8, 'слепит, свет пятнами', 1.9), (15, 'сильнее ветер, тяжелее', 5.7), (12, 'то, что нужно', 9.7)): x, y = P[f't{h}']; g = h == 12; pill(d, x, y-16, f'{h} м', fnt('Bold', 38), a(at), (201, 138, 0) if g else (255, 255, 255), (255, 255, 255) if g else INK); x, y = P[f'b{h}']; pill(d, x, y+48, s, fnt('SemiBold', 25), a(at+.8))
     if id_ == '8' and P:
-        q = a(6.5); x0, x1 = P['a'][0], P['b'][0]; y = max(P['a'][1], P['b'][1])+26; c = AM+(int(255*q),); d.line((x0, y, x1, y), fill=c, width=3); [d.line((x, y-9, x, y+9), fill=c, width=3) for x in (x0, x1)]; pill(d, (x0+x1)/2, y, '25 м на опору', f, q, AM); pill(d, P['b'][0], P['b'][1]-150, 'свет от двух соседей', f, a(11.2, 17))
+        q = a(6.5, 12.6); x0, x1 = P['a'][0], P['b'][0]; y = max(P['a'][1], P['b'][1])+26; c = AM+(int(255*q),); d.line((x0, y, x1, y), fill=c, width=3); [d.line((x, y-9, x, y+9), fill=c, width=3) for x in (x0, x1)]; pill(d, (x0+x1)/2, y, '25 м на опору', f, q, AM); pill(d, P['b'][0], P['b'][1]-150, 'свет от двух соседей', f, a(11.2, 17))
     if id_ == '9' and P: call(P['wind'], 'ветер ≈ 130 км/ч', -20, 60, 2.9); call(P['st'], 'сталь Ø325 мм, 6 мм', -110, 0, 10); call(P['anc'], 'анкеры по 1 метру', -120, 0, 11.2); call(P['base'], 'фундамент 6,5 м³', 120, 0, 12.2); pill(d, W-230, 150, 'сейсмичность: 9 баллов', f, a(14))
     if id_ == '10':
         q = a(1.2)
         if q > .02:
             o = lambda c, k=1.: c+(int(255*q*k),); d.rounded_rectangle((48, 366, 720, 596), 24, fill=(18, 22, 30, int(205*q))); d.text((78, 382), 'Декабрьская ночь: '+('%.1f' % (14.5*ss((t-1.4)/2))).replace('.', ',')+' часа', font=fnt('Bold', 36), fill=o((255, 255, 255)))
-            for i, (s, v, c, at) in enumerate((('собирает за день', 765, AM, 7), ('тратит за ночь', 744, (159, 176, 198), 9))): e = ss((t-at)/1.2); k = ss((t-at+.2)/.3); y = 446+i*46; d.text((78, y), s, font=fnt('Medium', 26), fill=o((223, 227, 234), k)); d.rounded_rectangle((320, y+4, 321+v*.3*e, y+30), 6, fill=o(c, k)); d.text((334+v*.3*e, y), f'{num(v*e)} Вт·ч', font=fnt('SemiBold', 26), fill=o((255, 255, 255), k))
-            d.text((78, 546), 'полный аккумулятор: около 3 ночей без солнца', font=fnt('Medium', 26), fill=o(AM, ss((t-13)/.4)))
+            for i, (s, v, c, at) in enumerate((('собирает за день', 765, AM, 7), ('тратит за ночь', 744, (159, 176, 198), 9))):
+                e = ss((t-at)/1.2); k = ss((t-at+.2)/.3); y = 446+i*46
+                if k <= .02: continue
+                d.text((78, y), s, font=fnt('Medium', 26), fill=o((223, 227, 234), k)); d.rounded_rectangle((320, y+4, 321+v*.3*e, y+30), 6, fill=o(c, k)); d.text((334+v*.3*e, y), f'{num(v*e)} Вт·ч', font=fnt('SemiBold', 26), fill=o((255, 255, 255), k))
+            if t > 13.05: d.text((78, 546), 'полный аккумулятор: около 3 ночей без солнца', font=fnt('Medium', 26), fill=o(AM, ss((t-13)/.4)))
     if id_ == '11':
         for x, at, r, c in ((250, 1.2, ('Сеть', '36 подстанций', '7,6 млн сомов в год'), 0), (W/2, 5.2, ('Обычный солнечный', '6 000 люмен', 'нужно не меньше 9 236'), 0), (W-250, 9.6, ('Наша система', '36 000 люмен', '0 подстанций, 0 сомов в год'), 1)):
             q = a(at); d.rounded_rectangle((x-184, 474, x+184, 604), 20, fill=((201, 138, 0) if c else (255, 255, 255))+(int(250*q),)); [d.text((x, y), s, font=fnt(w, z), fill=((255, 255, 255) if c else INK)+(int(255*q),), anchor='mm') for y, s, w, z in ((502, r[0], 'Bold', 30), (540, r[1], 'SemiBold', 26), (576, r[2], 'Medium', 22))]
