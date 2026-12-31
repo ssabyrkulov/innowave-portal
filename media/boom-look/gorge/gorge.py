@@ -10,10 +10,12 @@ def grid(name, x, y, Z, m, uv=None, cut=None):
     me = bpy.data.meshes.new(name); me.vertices.add(len(V)); me.vertices.foreach_set('co', V.astype(np.float32).ravel()); me.loops.add(len(q)*4); me.loops.foreach_set('vertex_index', q.astype(np.int32).ravel()); me.polygons.add(len(q)); me.polygons.foreach_set('loop_start', np.arange(0, len(q)*4, 4, dtype=np.int32)); me.polygons.foreach_set('use_smooth', np.ones(len(q), bool))
     if uv: x0, y0, w, h = uv; l = me.uv_layers.new(name='uv'); l.data.foreach_set('uv', np.stack([(X-x0)/w, (Y-y0)/h], -1).reshape(-1, 2)[q.ravel()].astype(np.float32).ravel())
     me.materials.append(m); me.update(); me.validate(); o = bpy.data.objects.new(name, me); bpy.context.collection.objects.link(o); return o
-def skirt(x, y, Z, m, uv, d):   # юбка по краям квадрата прячет щели
+def skirt(x, y, Z, m, uv, d, cut=None):   # юбка по краям квадрата прячет щели
     X, Y = np.meshgrid(x, y)
     for a in ((0, slice(None)), (-1, slice(None)), (slice(None), 0), (slice(None), -1)):
-        p = np.c_[X[a], Y[a], Z[a]]; n = len(p); me = bpy.data.meshes.new('sk'); b = p.copy(); b[:, 2] -= d; f = [(k, k+1, n+k+1, n+k) for k in range(n-1)]; me.from_pydata(np.vstack([p, b]).tolist(), [], f); me.materials.append(m)
+        keep = np.ones(len(x)-1, bool) if cut is None else ~cut[a]
+        if not keep.any(): continue
+        p = np.c_[X[a], Y[a], Z[a]]; n = len(p); me = bpy.data.meshes.new('sk'); b = p.copy(); b[:, 2] -= d; f = [(k, k+1, n+k+1, n+k) for k in range(n-1) if keep[k]]; me.from_pydata(np.vstack([p, b]).tolist(), [], f); me.materials.append(m)
         if uv: l = me.uv_layers.new(name='uv'); q = np.array(f).ravel(); V = np.vstack([p, b]); l.data.foreach_set('uv', np.c_[(V[q, 0]-uv[0])/uv[2], (V[q, 1]-uv[1])/uv[3]].astype(np.float32).ravel())
         bpy.context.collection.objects.link(bpy.data.objects.new('sk', me))
 def node(t, k, **v): n = t.nodes.new('ShaderNode'+k); [setattr(n, a, b) for a, b in v.items()]; return n
@@ -48,7 +50,7 @@ class Gorge:
             for u in range(4):
                 for v in range(4): 
                     if (i*4+u, j*4+v) in ns: cut[v*25:v*25+25, u*25:u*25+25] = 1
-            Z = np.load(f'{D}/mid/{i}_{j}.npz')['Z']; m = photomat(f'm{i}_{j}', f'{D}/mid/{i}_{j}.jpg', 2) if ph else M.rel; uv = (x[0], y[0], 2000, 2000); grid('mid', x, y, Z, m, uv, cut); skirt(x, y, Z, m, uv, 60)
+            Z = np.load(f'{D}/mid/{i}_{j}.npz')['Z']; m = photomat(f'm{i}_{j}', f'{D}/mid/{i}_{j}.jpg', 2) if ph else M.rel; uv = (x[0], y[0], 2000, 2000); grid('mid', x, y, Z, m, uv, cut); skirt(x, y, Z, m, uv, 60, cut)
         if os.path.exists(D+'/far.npz'):
             d = np.load(D+'/far.npz'); x, y, Z = d['x'], d['y'], d['Z']; cx, cy = np.meshgrid(x[:-1]+50, y[:-1]+50); ms = set(MD); cut = np.zeros(cx.shape, bool)
             for i, j in MD: cut |= (cx//2000 == i) & (cy//2000 == j)
@@ -57,6 +59,7 @@ class Gorge:
             m = photomat('far', D+'/far.jpg', 12) if ph else M.rel; grid('far', x-O[0], y-O[1], Z-2, m, (x[0]-O[0], y[-1]-O[1]-12*0, 0, 0) and (x[0]-O[0], y[0]-O[1], x[-1]-x[0], y[-1]-y[0]), cut)
         G.line(a, b, ph, L); G.trees(np.concatenate(T) if T else np.zeros((0, 7)), ph, r[(S >= s0-150) & (S <= s1+reach)]); G.poles = []; G.cars = []
         if poles: G.pole_row(a, b)
+        G.houses(D, ph, (s0+s1)/2, reach+1500+(s1-s0)/2)
         if ph: G.scatter(s0-60, s1+650, L)
         if cars: G.car_row(s0-400, s1+1500)
         G.finish(ph, sky, sun)
@@ -119,6 +122,21 @@ class Gorge:
             if mm > .28: p, q = G.P(v, 0, .25), (-1, 1)
             else: sg = 1 if k % 2 else -1; p, q = G.P(v, sg*(hh+1.2)), (-sg,)
             G.poles.append((v, inst(c[q], tuple(p), G.A(v)), inst(top, tuple(p), 0)))
+    def houses(G, D, ph, s, far):
+        if not os.path.exists(D+'/houses.npy'): return
+        H = np.load(D+'/houses.npy'); H = H[abs(H[:, -1]-s) < far]
+        if not len(H): return
+        wl = [mat('wl'+c, c, .9) for c in (('#cfc8ba', '#b9ad98', '#dcd8cf') if ph else ('#fbfaf6',)*3)]; rc = [mat('rf'+c, c, .6) for c in (('#b8b4aa', '#7e98ab', '#9b4a3a', '#8a8d8c') if ph else ('#ffffff',)*4)]; wn = mat('win', '#2b3238' if ph else '#c9cdd0', .2); V, F, I = [], [], []
+        for x, y, w, l, a, h, z, r, g, b, _ in H:
+            x -= G.O[0]; y -= G.O[1]; c, q = math.cos(a), math.sin(a); 
+            if w > l: w, l, c, q = l, w, -q, c   # l вдоль конька
+            f = lambda u, v, z_: (x+c*u-q*v, y+q*u+c*v, z+z_); k = len(V); e = .35; R_ = min(w*.24, 2.2) if h < 5 else .25; ri = 2 if r > g+40 else 1 if b > r+8 else (3 if int(x) % 3 == 0 else 0); wi = int(abs(y)) % 3
+            V += [f(-w/2, -l/2, -2), f(w/2, -l/2, -2), f(w/2, l/2, -2), f(-w/2, l/2, -2), f(-w/2, -l/2, h), f(w/2, -l/2, h), f(w/2, l/2, h), f(-w/2, l/2, h), f(0, -l/2, h+R_), f(0, l/2, h+R_), f(-w/2-e, -l/2-e, h-.1), f(w/2+e, -l/2-e, h-.1), f(w/2+e, l/2+e, h-.1), f(-w/2-e, l/2+e, h-.1), f(0, -l/2-e, h+R_+.12), f(0, l/2+e, h+R_+.12)]
+            for q_, m_ in (((0, 1, 5, 8, 4), wi), ((1, 2, 6, 5), wi), ((2, 3, 7, 9, 6), wi), ((3, 0, 4, 7), wi), ((10, 14, 15, 13), 3+ri), ((14, 11, 12, 15), 3+ri)): F.append(tuple(k+j for j in q_)); I.append(m_)
+            for sg in (-1, 1):
+                for v in np.arange(-l/2+1.4, l/2-1.2, 2.8):
+                    for fl in range(1 if h < 5 else 2): k = len(V); X_ = sg*(w/2+.03); V += [f(X_, v-.55, 1+fl*2.6), f(X_, v+.55, 1+fl*2.6), f(X_, v+.55, 2.2+fl*2.6), f(X_, v-.55, 2.2+fl*2.6)]; F.append((k, k+1, k+2, k+3)); I.append(7)
+        mesh('houses', V, F, wl+rc+[wn], I, smooth=False); print('домов', len(H))
     def car_row(G, a, b, seed=4):
         rnd = random.Random(seed); K = G.kv
         for sg in (-1, 1):
