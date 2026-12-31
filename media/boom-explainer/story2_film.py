@@ -8,21 +8,21 @@ s.X['lamp'] = ('Наступает ночь', 'Не горит', 1.3, 'p'); s.X[
 # имя, источник, кадры от-до, секунд, строка 1, строка 2, когда, тип, тёмный фон, км
 G = [('earth', 'A', 18, 96, 3.6, '1 час Солнца', '≈ 1 год человечества', 1.3, 'n', 1, ''), ('car', 'B', 89, 134, 2.6, 'А здесь', 'ночью темно', .8, 'n', 1, 'км 131'), ('slab', 'C', 138, 194, 2.5, '71 километр', 'Боомское ущелье', 1.1, 'n', 0, ''), ('wires', 'C', 194, 272, 3.3, 'Тянем провода?', '36 подстанций', 1.3, 'p', 0, ''),
      ('dive', 'C', 273, 304, 1.25, 'Убираем провода', '', 9, 's', 0, ''), ('road', 'D', 300, 345, 1.7, 'Спускаемся к дороге', '', 9, 'n', 0, 'км 131'), ('edges', 'D', 346, 412, 2.8, 'Ставим по краям?', 'Скала и река', 1.2, 'p', 0, 'км 131'), ('mid', 'D', 413, 502, 3.5, 'Ставим в середину', 'Опор вдвое меньше', 1.4, 's', 0, 'км 131'),
-     ('old', None, T0['lamp']+.1, T0['wires']-.17, 0), ('old', None, T0['clear']+.17, TN, 0),
+     ('old', None, T0['lamp']+.17, T0['wires']-.17, 0), ('old', None, T0['clear']+.17, TN, 0),
      ('night', 'N', 12, 100, 3.4, 'А теперь', 'всё ущелье', .7, 'n', 1, ''), ('all', 'I', 852, 1000, 5.8, '', '', .3, 's', 1, ''), ('land', 'K', 0, 51, 3.2, 'Проводов', 'ноль', .8, 's', 1, ''), ('end', 'F', 0, 75, 4.8, '', '', 9, 'n', 1, '')]
 P, t = [], 0.
 for g in G: d = g[4] or g[3]-g[2]; P.append((t, d, g)); t += d
 END = t; N = int(END*FPS); at = {g[0]: a for a, d, g in P}
 PATH = dict(A=f'{DA}/A%04d.png', B=f'{DA}/B%04d.png', C=f'{DA}/C%04d.png', D=f'{DA}/D%04d.png', I=f'{DA}/I%04d.png', N=f'{DF}/night_%04d.png', K=f'{D4}/country%04d.png', F=f'{D4}/final%04d.png')
 def img(g, u, d):
-    if g[0] == 'old': return s.base(min(g[2]+u, g[3]-.05)).resize((640, 360))
-    x = g[2]+(g[3]-g[2])*min(max(u/d, 0), 1); slow = (g[3]-g[2])/d < 18; a = int(x) if slow else int(round(x)); f = x-a if slow else 0; I = lambda n: Image.open(PATH[g[1]] % min(n, g[3])).convert('RGB').resize((640, 360), Image.LANCZOS); return I(a) if f < .08 else Image.blend(I(a), I(a+1), f)
+    if g[0] == 'old': return s.base(min(g[2]+u, g[3]-.05)).resize((960, 540), Image.LANCZOS)
+    x = g[2]+(g[3]-g[2])*min(max(u/d, 0), 1); slow = (g[3]-g[2])/d < 18; a = int(x) if slow else int(round(x)); f = x-a if slow else 0; I = lambda n: Image.open(PATH[g[1]] % min(n, g[3])).convert('RGB').resize((960, 540), Image.LANCZOS); return I(a) if f < .08 else Image.blend(I(a), I(a+1), f)
 def base(t):
     k = max(i for i, p in enumerate(P) if p[0] <= t+1e-6); a, d, g = P[k]; im = img(g, t-a, d)
     for j, b in ((k, a), (k+1, a+d)):
         e = abs(t-b)
         if 0 < j < len(P) and e < .17 and (P[j-1][2][0], P[j][2][0]) not in (('slab', 'wires'), ('wires', 'dive'), ('road', 'edges'), ('edges', 'mid')):
-            o = img(P[j-1][2], P[j-1][1], P[j-1][1]) if j == k else img(P[j][2], 0, P[j][1]); im = Image.blend(im, o, .5*(1-e/.17)); w = int(60*(1-e/.17))|1; x = np.asarray(im, float); c = np.cumsum(np.pad(x, ((0, 0), (w//2+1, w//2), (0, 0)), 'edge'), 1); im = Image.fromarray(((c[:, w:]-c[:, :-w])/w).clip(0, 255).astype(np.uint8))
+            o = img(P[j-1][2], P[j-1][1], P[j-1][1]) if j == k else img(P[j][2], 0, P[j][1]); im = Image.blend(im, o, .5*(1-e/.17)); w = int(90*(1-e/.17))|1; x = np.asarray(im, float); c = np.cumsum(np.pad(x, ((0, 0), (w//2+1, w//2), (0, 0)), 'edge'), 1); im = Image.fromarray(((c[:, w:]-c[:, :-w])/w).clip(0, 255).astype(np.uint8))
     return im, g, t-a, d
 def draw(i):
     t = i/FPS; k = max(j for j, p in enumerate(P) if p[0] <= t+1e-6); a, d, g = P[k]

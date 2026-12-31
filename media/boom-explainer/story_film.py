@@ -13,7 +13,7 @@ TM = END3D; TN = TM+MD*len(M); TE = TN+9.4; END = TE+4.6; N = int(END*FPS)
 # такт: (строка 1, строка 2, когда вторая, тип: p беда / s решение / n нейтрально)
 X = {'dark': ('71 километр', 'темноты', 1.3, 'n'), 'lamp': ('Ставим фонарь', 'Не горит', 1.3, 'p'), 'wires': ('Тянем провода?', '36 подстанций', 1.0, 'p'), 'clear': ('Без проводов', '', 9, 's'), 'panel': ('Даём ему солнце', 'Заряжается', 1.3, 's'), 'sunset': ('Солнце село', '', 9, 'p'), 'batt': ('Копим днём', 'Светим ночью', 1.2, 's'),
      'cloudy': ('Пасмурно', 'Вторая ночь: погас', 2.5, 'p'), 'batt2': ('Второй аккумулятор', 'Запас вдвое больше', 1.2, 's'), 'dec': ('Декабрь', 'Солнца не хватает', 1.0, 'p'), 'turn': ('Поворачиваем на юг', 'Наклоняем к солнцу', 1.45, 's'), 'half': ('Полдороги', 'в темноте', .8, 'p'), 'double': ('Удваиваем всё', 'Светло обоим', 2.3, 's'),
-     'wind': ('Ветер', '130 км/ч', .8, 'p'), 'thick': ('Опора толще', 'Стоит', 1.6, 's'), 'march': ('Ещё одна', 'И ещё', .8, 's'), 'narrow': ('Дорога сузилась', 'Места нет', .9, 'p'), 'side': ('Сдвигаем на край', 'Длинный кронштейн', 1.2, 's'), 'rocks': ('Здесь падают камни', 'Опору снесёт', 1.5, 'p'), 'gap': ('Перешагиваем', 'Камни мимо', 1.6, 's')}
+     'wind': ('Ветер', '130 км/ч', .8, 'p'), 'thick': ('Опора толще', 'Стоит', 1.6, 's'), 'march': ('Ещё одна', 'И ещё', .8, 's'), 'narrow': ('Здесь всего две полосы', 'Середины нет', 1.15, 'p'), 'side': ('Ставим по краям', 'Через одну', 1.1, 's'), 'rocks': ('Здесь падают камни', 'Опору снесёт', 1.5, 'p'), 'gap': ('Перешагиваем', 'Камни мимо', 1.6, 's')}
 dark = lambda n, t: n in ('dark', 'lamp', 'sunset', 'half', 'double', 'night', 'end') and not (n == 'sunset' and t < .45) or (n == 'batt' and t > 1.0) or (n == 'cloudy' and (.93 < t < 1.62 or t > 2.25)) or (n == 'batt2' and t > 1.45)
 def scene(t):
     if t < END3D: n = max((k for k in T0 if T0[k] <= t+1e-6), key=T0.get); return n, t-T0[n], dict(B)[n]
@@ -24,7 +24,7 @@ def base(t):
     n, u, d = scene(t); i = int(round(t*FPS))
     if t < END3D:
         im = raw(i); e = min(abs(t-x) for x in list(T0.values())[1:])
-        if e < .15: k = 1-e/.15; a = np.mean([np.asarray(raw(i+j), float) for j in (-1, 0, 1)], 0) if k > .3 else np.asarray(im, float); w = int(28*k)|1; c = np.cumsum(np.pad(a, ((0, 0), (w//2+1, w//2), (0, 0)), 'edge'), 1); im = Image.fromarray(((c[:, w:]-c[:, :-w])/w).clip(0, 255).astype(np.uint8))   # смаз на перелёте камеры
+        if e < .15: k = 1-e/.15; a = np.mean([np.asarray(raw(i+j), float) for j in (-1, 0, 1)], 0) if k > .3 else np.asarray(im, float); w = int(28*k*im.width/640)|1; c = np.cumsum(np.pad(a, ((0, 0), (w//2+1, w//2), (0, 0)), 'edge'), 1); im = Image.fromarray(((c[:, w:]-c[:, :-w])/w).clip(0, 255).astype(np.uint8))   # смаз на перелёте камеры
         return im
     if t < TN: k = int(n[1]); s, a, b, *_ = M[k]; return Image.open(f'{DF}/{s}_{int(a+(b-a)*u/d):04d}.png').convert('RGB')
     f = min(12+int(min(t, TE)*FPS-TN*FPS)*1.15, 287); return Image.open(f'{DF}/night_{int(f):04d}.png').convert('RGB')
@@ -56,7 +56,7 @@ def draw(i):
     if n == 'dark': bub(d, P['car'], 'ничего не видно', q(1.8))
     if n == 'lamp': bub(d, P['lampR'], 'а питание?', q(1.5), RED)
     if n == 'wires': k = min(36, max(0, int((u-.45)/.0475))); pill(d, 930, 560, f'{k} подстанций', q(.5), RED, 34); pill(d, 930, 630, f'траншея {71*ss((u-.2)/1.5):.0f} км', q(.5), RED, 34)
-    if n == 'panel': pill(d, P['pan'][0]+190, P['pan'][1]-70, '400 Вт', q(1.0), AM, 36)
+    if n == 'panel': pill(d, P['pan'][0]+230, P['pan'][1]-90, '400 Вт', q(1.0), AM, 36)
     if n == 'sunset': bub(d, P['lampR'], 'и всё?', q(.9), RED)
     if n == 'batt': bar(d, 820, 590, 1280*eo((u-.4)/.5), 1280, 'запас', q(.4, 1.55), 0)
     if n == 'cloudy': v = 1280-744*ss((u-.8)/.55)-536*ss((u-2.2)/.35); bar(d, 820, 590, v, 1280, 'запас' if u < .8 else '1-я ночь' if u < 1.45 else 'солнца нет' if u < 2.15 else '2-я ночь', q(.25), u > 2.1)
@@ -65,10 +65,9 @@ def draw(i):
     if n == 'turn': v = 612+178*ss((u-1.6)/.7); bar(d, 820, 590, v, 744, 'за день, нужно 744', q(.1), v < 744)
     if n == 'half': bub(d, P['car'], 'а мы?', q(1.0), RED)
     if n == 'double': [pill(d, 1090, 250+k*62, s, q(a, 2.2), AM, 30) for k, (s, a) in enumerate((('+ светильник', .3), ('+ 2 панели', .8), ('+ 2 аккумулятора', 1.3)))]; bub(d, P['car'], 'видно!', q(2.6))
-    if n == 'thick': pill(d, P['base'][0]+210, P['base'][1]-120, f'Ø {160+165*eo((u-.35)/.4):.0f} мм', q(.35, 1.6), AM, 36); pill(d, P['base'][0]+210, P['base'][1]-50, 'сталь 6 мм', q(.7, 1.6), None, 30)
+    if n == 'thick': pill(d, P['base'][0]+230, P['base'][1]-120, f'Ø {160+165*eo((u-.35)/.4):.0f} мм', q(.35, 1.6), AM, 36); pill(d, P['base'][0]+230, P['base'][1]-50, 'сталь 6 мм', q(.7, 1.6), None, 30)
     if n == 'march': pill(d, 1080, 620, 'шаг 25 м', q(.5), None, 34)
-    if n == 'narrow' and u > .7: a, b = P['ml'], P['mr']; o = q(.7); d.line((*a, *b), fill=RED+(int(255*o),), width=6); pill(d, b[0]+150, b[1]+20, 'всего 2 м', o, RED, 34)
-    if n == 'rocks': pill(d, 260, 640, '136-й километр', q(.4), None, 30)
+    if t < END3D: pill(d, 1190, 76, {'narrow': 'км 121', 'side': 'км 121', 'rocks': 'км 136, схема', 'gap': 'км 136, схема'}.get(n, 'км 131'), 1, None, 24)
     if n == 'gap' and u > .8: a, b = P['p1'], P['p2']; o = q(.9); d.line((*a, *b), fill=AM+(int(255*o),), width=6); pill(d, (a[0]+b[0])/2+110, (a[1]+b[1])/2+10, 'опасный участок', o, AM, 34)
     dk = dark(n, u)
     if n in X:
@@ -104,7 +103,7 @@ def music():   # пульс 120 уд/мин; беда: низкий диссон
         if x[3] != 'p' or nm in ('narrow', 'rocks'): [add(a+j*.25, np.sin(2*np.pi*hz(45)*L_(.16))*np.exp(-L_(.16)*22), .16 if j % 2 == 0 else .09) for j in range(int(d/.25))]
         [tick(a+j*.125, .025, 5200) for j in range(int(d/.125))]
     G = lambda nm, *o: [T0[nm]+v for v in o]
-    for a in G('lamp', .72)+G('clear', .88)+G('panel', .7, 1.05)+G('double', .6, 1.1, 1.3)+G('march', .5, 1.1)+G('narrow', .7)+G('side', .7, 1.2)+G('rocks', .5)+G('gap', .72, 1.05): slam(a, .5)
+    for a in G('lamp', .72)+G('clear', .88)+G('panel', .7, 1.05)+G('double', .6, 1.1, 1.3)+G('march', .5, 1.1)+G('narrow', 1.4)+G('side', .7, 1.05, 1.4, 1.7)+G('rocks', .5)+G('gap', .72, 1.05): slam(a, .5)
     [tick(T0['wires']+.45+i*.045, .13, 700+i*18) for i in range(36)]; [tick(a, .5, 1500) for a in G('batt', .55, 1.1)+G('batt2', .6, 1.4)+G('double', 1.5, 1.7)+G('turn', 1.15, 2.3)]; slam(T0['thick']+.6, .8); w = L_(4.6); s = np.fft.irfft(np.fft.rfft(rng.standard_normal(len(w)))*np.exp(-((np.fft.rfftfreq(len(w), 1/sr)-500)/330)**2), len(w)); add(T0['wind'], s/abs(s).max()*np.sin(np.pi*np.minimum(w/4.6, 1))*(1+.4*np.sin(w*8)), .3)
     for c in ('rocks', 'gap'): [boom(T0[c]+(.9 if c == 'rocks' else 1.0)+j*.11+rng.uniform(0, .05), rng.uniform(60, 120), .22, 12) for j in range(16)]
     for j in range(len(M)): a = TM+j*MD; wh(a); slam(a+.05, .45); chord(a+.05, up[5+j], 1.3, .06); tick(a+.3, .15)
