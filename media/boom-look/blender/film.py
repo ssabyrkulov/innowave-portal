@@ -55,7 +55,7 @@ elif SC == 'panel':
         k = ez(t, 1.5, 3.0)*(1-ez(t, 5.8, 7.0)); [setattr(o.location, 'z', z*k) for o, z in base.items()]; al(GL, .04+.24*k); GLB = .27*(1-k)-.0175*(1-k)
         for o in base:
             if base[o] == 0 and o.data.materials and o.data.materials[0].name.startswith('g'): o.location.z = -GLB
-        a = out(t, 7.0, 8.4); p2.location = (W+.02+2.4*(1-a), 0, 0); hide(p2, t < 7.0); sw.location = (-2.2+4.6*ez(t, 7.8, 9.8)+(-3 if t < 7.6 else 0), -.6, 2.3); sw.rotation_euler = (Vector((sw.location.x*.6, 0, .95))-sw.location).to_track_quat('-Z', 'X').to_euler(); aim(K(KEY, t))
+        a = out(t, 7.0, 8.4); p2.location = (W+.02+2.4*(1-a), 0, 0); hide(p2, t < 7.0); sw.location = (-5.2+3*ez(t, 7.3, 8.5)+4.6*ez(t, 7.8, 9.8), -.6, 2.3); sw.rotation_euler = (Vector((sw.location.x*.6, 0, .95))-sw.location).to_track_quat('-Z', 'X').to_euler(); aim(K(KEY, t))
     PTS = lambda t: {k: R.matrix_world@Vector((.4, y, z)) for k, y, z in (('glass', .35, .27), ('cells', .2, .01), ('back', .1, -.26), ('frame', -.05, -.52))}|dict(c=R.matrix_world@Vector((.4225, .65, 0)))
 elif SC == 'battery':
     exec(textwrap.dedent(branch('xray')).replace('(0, math.pi, 0)', '(math.pi, 0, 0)')); sc.camera = CAM; world(); [fog(bpy.data.materials[n], .9, 3.6) for n in ('floor', 'grid')]; INKS = {o.data.materials[0] for o in bpy.data.objects if o.type == 'FONT'}|{LAB}; cells = []
