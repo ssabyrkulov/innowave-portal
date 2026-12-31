@@ -24,7 +24,7 @@ TT = [('tower', .5, 5.2, 'Автономный светильник', 'Blue Carb
 # подписи на деталях: сцена, точка, начало, конец, текст, смещение
 PL = [('tower', 'base', 1.0, 3.0, 'Анкерный фундамент', (330, 40)), ('tower', 'trav', 7.4, 9.6, 'Поворотная траверса', (260, 40)), ('tower', 'l2', 8.6, 10.6, 'Светильник', (-40, 150)), ('tower', 'bat', 10.0, 11.7, '4 аккумулятора', (300, 60)), ('tower', 'pan', 11.9, 13.9, '4 панели', (330, -60)),
       ('panel', 'glass', 2.7, 5.9, 'Стекло', (70, -150)), ('panel', 'cells', 3.0, 5.9, 'Солнечные элементы', (260, -70)), ('panel', 'back', 3.3, 5.9, 'Подложка', (330, 20)), ('panel', 'frame', 3.6, 5.9, 'Алюминиевая рама', (180, 90)),
-      ('lamp', 'rad', 3.7, 6.4, 'Радиатор', (330, -90)), ('lamp', 'led', 3.9, 6.4, 'Светодиоды', (400, -10)), ('lamp', 'len', 4.1, 6.4, 'Линзы', (400, 60)), ('lamp', 'cov', 4.3, 6.4, 'Защитное стекло', (330, 130)), ('turn', 's', .8, 6.7, 'Юг', (-150, -10))]
+      ('lamp', 'rad', 3.7, 6.4, 'Радиатор', (330, -90)), ('lamp', 'led', 3.9, 6.4, 'Светодиоды', (270, -30)), ('lamp', 'len', 4.1, 6.4, 'Линзы', (400, 60)), ('lamp', 'cov', 4.3, 6.4, 'Защитное стекло', (330, 130)), ('turn', 's', .8, 6.7, 'Юг', (-150, -10))]
 def title(d, u, a, b, big, small, nt):
     q = min(ss((u-a)/.45), ss((b-u)/.35))
     if q <= 0: return
@@ -43,7 +43,7 @@ def draw(i):
     im = im.resize((W, H), Image.LANCZOS)
     if nm in ('night', 'lamp') and (nm == 'night' or u > 9):   # мягкое свечение вокруг ламп
         from PIL import ImageChops
-        g = im.resize((W//6, H//6)).point(([0]*150+[int((v-150)*1.5) for v in range(150, 256)])*3).filter(ImageFilter.GaussianBlur(10)).resize((W, H), Image.BILINEAR); im = ImageChops.screen(im, ImageChops.multiply(g, Image.new('RGB', (W, H), (255, 205, 140))))
+        g = im.resize((W//6, H//6)).point(([0]*150+[int((v-150)*1.5) for v in range(150, 256)])*3).filter(ImageFilter.GaussianBlur(10)).resize((W, H), Image.BILINEAR); im = ImageChops.screen(im, ImageChops.multiply(g, Image.new('RGB', (W, H), tuple(int(c*(ss((u-XF)/.8) if nm == 'night' else 1)) for c in (255, 205, 140)))))
     L = Image.new('RGBA', (W, H), (0, 0, 0, 0)); d = ImageDraw.Draw(L); P = pts(nm, u)
     for s, k, a, b, tx, o in PL:
         if s == nm and a <= u <= b and k in P: pill(d, P[k], u, a, b, tx, o)
