@@ -6,7 +6,7 @@ import anim as An
 from anim import *
 import board4 as B4
 H_ = B4.H_; REG = T.REG; OUT, SEG, RES, SPP, FPS, PART = ARGV[3:]; FPS = int(FPS)
-DUR = dict(gate=12.5, head=15.5, tight=18.5, stagger=12, rocks=13.5, heights=14.5, rays=25.5, dec=18.5, wind=18.5, rivals=15.5, stage=12, cabin=8, country=6.5)
+DUR = dict(gate=12.5, head=15.5, tight=18.5, stagger=12, rocks=13.5, heights=14.5, rays=25.5, dec=18.5, wind=18.5, rivals=15.5, stage=12, cabin=8, country=6.5, final=9.5)
 def cam(sc, K): return lambda t: (lambda v: look_at(sc, v[:3], v[3:6], v[6]))(spline(K, t))
 def flyP(sc, K): return lambda t: fly(sc, K, t)
 curve = lambda o, a, b: (setattr(o.data, 'bevel_factor_start', min(max(a, 0), .999)), setattr(o.data, 'bevel_factor_end', min(max(b, .001), 1)))
@@ -39,7 +39,7 @@ def rocks():
         v = lp(24, 42, pr(t, 6, 8)); q = P(v, 0); pk[1].location = q+[0, 0, .25]; pk[1].rotation_euler = (0, 0, A(v)); [setattr(o, 'location', P(v, g)+[0, 0, 11]) for g, o in pk[2]]; [setattr(o.data, 'energy', 4200*pr(t, 7.8, 8.4)) for _, o in pk[2]]
     return sc, f, G
 def heights():
-    sc, G = B4.heights(); at = {8: 1.6, 15: 5.4, 12: 9.4}; G['t0'] = at; c = cam(sc, [(0, (-14, -96, 15), (2, 0, 6.2), 84), (14.5, (6, -96, 18), (2, 0, 6.2), 84)])
+    sc, G = B4.heights(); at = {8: 1.6, 15: 5.4, 12: 9.4}; G['t0'] = at; Z = lambda H: 36*96/H; c = cam(sc, [(0, (-24, -96, 13), (-18, 0, 4.2), Z(15.5)), (4.6, (-20, -96, 13), (-18, 0, 4.2), Z(14.5)), (6.2, (12, -96, 15), (23, 0, 6.6), Z(25)), (8.6, (16, -96, 15), (23, 0, 6.6), Z(24)), (10.4, (0, -96, 17), (4.2, 0, 5.4), Z(35)), (14.5, (6, -96, 18), (4.2, 0, 5.4), Z(34.5))])
     def f(t):
         c(t)
         for h, i, pl, ar in H_['h']: u = t-at[h]; grow(i, u/.8); s = pr(u, .7, 1.7); pl.scale = (max(s, .001),)*3; pl.hide_render = s < .01; show(ar, u > 1.8)
@@ -61,14 +61,14 @@ def wind():
         for i, o in enumerate(H_['wind']): s = (t*.42+i*.381) % 1.35-.35; curve(o, s, s+.35); o.hide_render = s > .97 or s < -.34
     return sc, f, G
 def rivals():
-    sc, G = B4.rivals(); c = cam(sc, [(0, (-7, -62, 9), (-.2, 0, 2.2), 98), (15.5, (5, -62, 12), (-.2, 0, 2.2), 98)]); return sc, lambda t: (c(t), [grow(o, (t-a)/.8) for o, a in zip(H_['rv'], (.8, 4.8, 9.2))]), G
+    sc, G = B4.rivals(); c = cam(sc, [(0, (-16, -62, 9), (-11, 0, 4.0), 108), (3.6, (-12, -62, 9.5), (-10, 0, 3.8), 106), (6, (-3, -62, 10.5), (0, 0, 3.0), 88), (15.5, (5, -62, 12), (0, 0, 3.0), 88)]); return sc, lambda t: (c(t), [grow(o, (t-a)/.8) for o, a in zip(H_['rv'], (-2, 4.8, 9.2))]), G
 def stage():
     B4.STAGE = (0, 1); sc, G = B4.stage(); L = [o for o in sc.objects if o.type == 'LIGHT' and o.data.type == 'POINT']; n = len(L); C_ = M.lit_ob; C_.data.bevel_factor_mapping_end = 'SPLINE'; c = cam(sc, [(0, (-19, -40, 42), (-6, 9, 0), 82), (5, (-13, -66, 60), (3, 3.4, 0), 82), (12, (-7, -66, 58), (3, 3.4, 0), 82)])
     def f(t):
         c(t); u = .09*pr(t, 1.2, 1.7)+sum((1-.09)/8*pr(t, 5+k*.75, 5.35+k*.75) for k in range(8)); C_.hide_render = u < .002; curve(C_, 0, u); [setattr(o, 'hide_render', i/n > u) for i, o in enumerate(L)]
     return sc, f, G
 def cabin():
-    sc, G = B4.cabin(); bpy.context.view_layer.update(); P, A = REG['P'], REG['A']; C_ = H_['cab']+[sc.camera]; W0 = [o.matrix_world.copy() for o in C_]; from mathutils import Matrix as Mx; o0 = Vector(P(0, 5.2)); a0 = A(0)
+    sc, G = B4.cabin(); warm(1.5); bpy.context.view_layer.update(); P, A = REG['P'], REG['A']; C_ = H_['cab']+[sc.camera]; W0 = [o.matrix_world.copy() for o in C_]; from mathutils import Matrix as Mx; o0 = Vector(P(0, 5.2)); a0 = A(0)
     def f(t):
         An.cars(t, 21); v = 21*t; X = Mx.Translation(Vector(P(v, 5.2)))@Mx.Rotation(A(v)-a0, 4, 'Z')@Mx.Translation(-o0)
         for o, w in zip(C_, W0): o.matrix_world = X@w
@@ -77,6 +77,10 @@ def country():
     sc, G = B4.country(); L = H_['pl']; n = len(L); H_['line'].data.bevel_factor_mapping_end = 'SPLINE'; b = Vector(G['boom']); c = cam(sc, [(0, b+Vector((-.6, -4.5, 5)), b, 76), (6.5, (-1.4, -17, 19), (-.2, .2, 0), 76)])
     def f(t): c(t); u = pr(t, .5, 2.4); curve(H_['line'], 1-u, 1); H_['line'].hide_render = bool(u < .01); [setattr(o, 'hide_render', i/n < 1-u) for i, o in enumerate(L)]
     H_['line'].data.bevel_factor_mapping_start = 'SPLINE'; return sc, f, G
+def warm(k): [(setattr(o.data, 'energy', o.data.energy*k), setattr(o.data, 'color', (1, .58, .2))) for _, o in REG['lamps']]
+def final():   # последний кадр: пролёт над горящей дорогой в ущелье
+    sc, _ = T.build(B4.L_(131), sky='dusk', lamps=100, traffic=[(60, 1, None), (150, -1, None), (230, .5, None), (340, -.5, None)]); warm(2.3)
+    c = flyP(sc, [(0, -44, 5.5, 13, 70, 1.5, 4, 36), (4.5, -40, 7, 24, 100, 2, 2, 37), (9.5, -34, 9, 38, 170, 3, 0, 38)]); return sc, lambda t: (An.cars(t, 18), c(t)), {}
 if __name__ == '__main__':
     import time; sc, f, G = globals()[SEG](); W, H = map(int, RES.split('x')); cy = sc.cycles; sc.render.engine = 'CYCLES'; cy.device = 'CPU'; cy.samples = int(SPP); cy.use_denoising = True; cy.max_bounces = 3; cy.transparent_max_bounces = 10; sc.render.use_persistent_data = True; sc.render.threads_mode = 'FIXED'; sc.render.threads = 1
     sc.view_settings.view_transform = 'Standard'; sc.view_settings.exposure = -.15; sc.render.resolution_x, sc.render.resolution_y = W, H; os.makedirs(OUT, exist_ok=True); N = int(DUR[SEG]*FPS); ids = list(range(N)); test = PART.startswith('at')

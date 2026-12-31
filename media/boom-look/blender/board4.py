@@ -57,7 +57,7 @@ def rocks():
     sc, _ = T.build(L_(131), mode='none', sky='dusk', view=v, traffic=[(62, .5, None), (120, -1, None)]); return sc, G
 def heights():
     sc = studio(5); G = {}; lay = clear('pool', '#f5ac00', .42)
-    for i, (h, x) in enumerate(((8, -25), (12, 0), (15, 29))):
+    for i, (h, x) in enumerate(((8, -19), (12, 0), (15, 26))):
         i_ = inst(pole_h(h), (x, 0, 0)); R_ = h*.95; bpy.ops.mesh.primitive_circle_add(vertices=96, radius=R_, fill_type='NGON', location=(x, 0, .03+i*.004)); put(bpy.context.object, lay); pl = bpy.context.object
         k = h*h/144; H_.setdefault('h', []).append((h, i_, pl, arrow((x-2.2-3.6*k, 0, h+.9), (x-1.4, 0, h+.9), .09+.05*k, M.red))); inst(join(car, f'c{i}'), (x+4.2, -1, 0), .15); G[f't{h}'] = (x, 0, h+3.2); G[f'b{h}'] = (x, -R_, 0)
     camera(sc, (-6, -96, 17), (2.0, 0, 6.2), 84); return sc, G
@@ -84,11 +84,11 @@ def wind():
     H_['ar'] = arrow((-6.4, -.6, 12.9), (-1.3, -.6, 12.9), .13, M.red)+arrow((.75, -.5, 9.6), (.75, -.5, .9), .06, M.red); camera(sc, (-5, -40, 9.5), (0, 0, 5.4), 72); fog(60, 150); return sc, {'wind': (-6.4, -.6, 13.2), 'base': (.8, -.2, -1.5), 'anc': (-.28, -.2, -.6), 'st': (.12, 0, 6.2)}
 def rivals():
     sc = studio(2); G = {}
-    inst(join(lambda: (lathe([(0, 0), (.3, 0), (.13, .1), (.07, 11.6), (0, 11.6)], (0, 0, 0), M.g), tube([(0, 0, 11.3), (.5, 0, 11.7), (2, 0, 11.8)], .05, M.g), lamp(1.7, 11.75, 1, True), tube([*[(x, .3, 9.6-.9*(1-((x+15)/15)**2)) for x in np.linspace(-30, 0, 24)]], .035, M.d), tube([*[(x, 0, 9.3-.9*(1-((x+15)/15)**2)) for x in np.linspace(-30, 0, 24)]], .035, M.d), box((-4.4, 0, 1.3), (2.6, 2.2, 2.6), M.red, .08)), 'net'), (-11, 0, 0)); H_['rv'] = [bpy.context.scene.collection.all_objects[-1]]
-    inst(join(lambda: (lathe([(0, 0), (.25, 0), (.1, .1), (.05, 7), (0, 7)], (0, 0, 0), M.g), box((.55, 0, 7.05), (1.3, .5, .09), M.d, .02), box((.55, 0, 7.12), (1.2, .46, .02), M.pv, 0), box((.7, 0, 6.99), (.6, .3, .02), M.aglow, 0)), 'small'), (-1.2, 0, 0)); H_['rv'].append(bpy.context.scene.collection.all_objects[-1])
-    H_['rv'].append(inst(pole_h(12), (10.5, 0, 0))); [inst(join(car, f'c{x}'), (x, -2.2, 0), .4) for x in (-7.6, 1.8, 14)]
-    for n, x in (('a', -11), ('b', -1.2), ('c', 10.5)): G[n] = (x, -3.5, 0)
-    camera(sc, (0, -62, 11), (-.2, 0, 2.2), 98); return sc, G
+    inst(join(lambda: (lathe([(0, 0), (.3, 0), (.13, .1), (.07, 11.6), (0, 11.6)], (0, 0, 0), M.g), tube([(0, 0, 11.3), (.5, 0, 11.7), (2, 0, 11.8)], .05, M.g), lamp(1.7, 11.75, 1, True), tube([*[(x, .3, 9.6-.9*(1-((x+15)/15)**2)) for x in np.linspace(-30, 0, 24)]], .035, M.d), tube([*[(x, 0, 9.3-.9*(1-((x+15)/15)**2)) for x in np.linspace(-30, 0, 24)]], .035, M.d), box((-4.4, 0, 1.3), (2.6, 2.2, 2.6), M.red, .08)), 'net'), (-14.2, 0, 0)); H_['rv'] = [bpy.context.scene.collection.all_objects[-1]]
+    inst(join(lambda: (lathe([(0, 0), (.25, 0), (.1, .1), (.05, 7), (0, 7)], (0, 0, 0), M.g), box((.55, 0, 7.05), (1.3, .5, .09), M.d, .02), box((.55, 0, 7.12), (1.2, .46, .02), M.pv, 0), box((.7, 0, 6.99), (.6, .3, .02), M.aglow, 0)), 'small'), (0, 0, 0)); H_['rv'].append(bpy.context.scene.collection.all_objects[-1])
+    H_['rv'].append(inst(pole_h(12), (14.2, 0, 0))); [inst(join(car, f'c{x}'), (x, -2.2, 0), .4) for x in (-10.6, 3.2, 17.8)]
+    for n, x in (('a', -14.2), ('b', 0), ('c', 14.2)): G[n] = (x, -3.5, 0)
+    camera(sc, (0, -62, 11), (0, 0, 3.0), 88); return sc, G
 def stage():
     sc, lab = Bd.over(True, STAGE); p = M.pts; camera(sc, (-13, -66, 60), (3.0, 3.4, 0), 82); n = len(p)
     return sc, {'s1': p[int(.045*n)].tolist(), 's2': p[int(.13*n)].tolist(), 's3': p[int(.22*n)].tolist(), 'k172': lab['k172']}
@@ -98,7 +98,7 @@ def cabin():   # вид из машины
         box(W_(0, .95, .88), (2.4, .7, .34), m, .1, (-.25, 0, a)); q = [W_(-.36+.2*math.cos(t), .52+.05*math.sin(t), 1.0+.2*math.sin(t)) for t in np.linspace(0, 2*math.pi, 40)]; tube(q, .018, m); tube([W_(-.56, .52, 1.0), W_(-.16, .52, 1.0)], .016, m)
         for s in (-1, 1): tube([W_(s*.98, .9, .95), W_(s*.72, .35, 1.75)], .05, m)
         box(W_(0, .42, 1.74), (1.7, .5, .06), m, .02, (0, 0, a)); box(W_(.05, .62, 1.6), (.3, .03, .08), m, .02, (0, 0, a)); H_['cab'] = [o for o in bpy.data.objects if o not in H_['old']]; return np.array(W_(-.1, -.35, 1.34)), P(90, 4.4)+[0, 0, 3.6], 32
-    sc, _ = T.build(L_(161), sky='night', view=v, lamps=70, traffic=[(60, .5, None), (75, -1, None), (150, -.5, None)]); return sc, {}
+    sc, _ = T.build(L_(161), sky='dusk', view=v, lamps=70, traffic=[(60, .5, None), (75, -1, None), (150, -.5, None)]); return sc, {}
 def country():
     sc = setup(NB, sun=.5, world=.3, sun_rot=(45, 0, 40), sun_col=(.6, .75, 1)); floor(-.4, 400, 4, .03, '#12161e', '#1c222c'); J = json.load(open(os.environ['KG'])); k = math.cos(math.radians(41.4)); f = lambda p: ((p[0]-74.8)*k*2.2, (p[1]-41.3)*2.2)
     cu = bpy.data.curves.new('kg', 'CURVE'); cu.dimensions = '2D'; cu.fill_mode = 'BOTH'; cu.extrude = .18; s = cu.splines.new('POLY'); P = [f(p) for p in J['kg']]; s.points.add(len(P)-1); [setattr(s.points[i], 'co', (*p, 0, 1)) for i, p in enumerate(P)]; s.use_cyclic_u = True; o = bpy.data.objects.new('kg', cu); bpy.context.collection.objects.link(o); cu.materials.append(mat('land', '#7b8494', .8)); tube([(*p, .19) for p in P]+[(*P[0], .19)], .012, mat('edge', '#8b95a6', .7))
