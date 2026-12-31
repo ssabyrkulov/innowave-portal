@@ -66,7 +66,7 @@ NM = list(T0); night = lambda t: ez(t, b('lamp', -.05), b('lamp', .15))*-1+1 if 
 def dark(t):   # 0 день .. 1 ночь
     if t < b('wires', -.12): return 1-.0*t
     v = 0
-    for x, y in ((b('sunset', .3), b('cloudy', -.1)), (b('cloudy', .75), b('cloudy', 1.45)), (b('cloudy', 2.1), b('batt2', -.08)), (b('batt2', 1.3), b('dec', -.08)), (b('half', -.1), b('wind', -.08))): v = max(v, ez(t, x, x+.35)*(1-ez(t, y, y+.12)))
+    for x, y in ((b('sunset', .3), b('batt', -.05)), (b('batt', .85), b('cloudy', -.1)), (b('cloudy', .75), b('cloudy', 1.45)), (b('cloudy', 2.1), b('batt2', -.08)), (b('batt2', 1.3), b('dec', -.08)), (b('half', -.1), b('wind', -.08))): v = max(v, ez(t, x, x+.35)*(1-ez(t, y, y+.12)))
     return v
 def lit(t):   # горит ли первый светильник
     if b('batt', 1.05) < t < b('cloudy'): return 1 if t > b('batt', 1.2) or int(t*24) % 4 < 2 else .2
