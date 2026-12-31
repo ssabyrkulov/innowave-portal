@@ -13,9 +13,13 @@ curve = lambda o, a, b: (setattr(o.data, 'bevel_factor_start', min(max(a, 0), .9
 def show(L, on): [setattr(o, 'hide_render', not on) for o in L]
 def gate():
     sc, G = B4.gate(); p = M.pts; M.day_ob.data.bevel_factor_mapping_end = 'SPLINE'; c = cam(sc, [(0, p[0]+[-11, 11, 17], p[-1]+[-17, 1, 0], 40), (7, p[0]+[-5, 5, 10], p[-1]+[-14, 1, 0], 40), (12.5, p[0]+[6, 1, 8], p[-1]+[-8, 1, 0], 42)]); return sc, lambda t: (c(t), curve(M.day_ob, 0, ss(t/8))), G
-def head():
-    sc, G = B4.head(); r = bpy.data.objects['lamp']; n = bpy.data.materials['phosphor'].node_tree.nodes['Principled BSDF']; z = r.rotation_euler.z; L = (r.matrix_world.inverted()@Vector(G['led'])).copy(); c = cam(sc, [(0, (.25, -3.4, .8), (0, 0, .02), 125), (15.5, (.05, -2.5, .5), (0, 0, .02), 125)])
-    def f(t): r.rotation_euler.z = z+lp(-.3, .22, t/15.5); r.rotation_euler.x = math.radians(lp(-20, -62, pr(t, 0, 3))); n.inputs['Emission Strength'].default_value = 14*pr(t, 2.5, 4); c(t); bpy.context.view_layer.update(); G['led'] = tuple(r.matrix_world@L)
+def head():   # с надписи Blue Carbon -> переворот -> модули загораются -> снова надпись (слова о гарантии)
+    sc, G = B4.head(); r = bpy.data.objects['lamp']; n = bpy.data.materials['phosphor'].node_tree.nodes['Principled BSDF']; bpy.context.view_layer.update(); L = Vector((.735, .03, -.012)); R = math.radians
+    for p, e, z in (((-1.6, -1.2, 1.5), 22, .5), ((1.5, -.4, 1.7), 17, .35), ((.2, -2.2, -.6), 12, 1.2)): l = bpy.data.lights.new('ar', 'AREA'); l.energy = e; l.size = z; o = bpy.data.objects.new('ar', l); o.location = p; o.rotation_euler = (-Vector(p)).to_track_quat('-Z', 'Y').to_euler(); o.visible_camera = False; sc.collection.objects.link(o)
+    K = [(0, 90, 0, .235, .1, 0, -.98, 1.0, 235), (1.7, 84, 2, .27, .09, .0, -1.2, 1.15, 165), (4.0, -16, -62, .56, .03, .2, -2.95, .62, 150), (11.3, 14, -58, .56, .03, 0, -2.6, .5, 150), (13.3, 84, 2, .27, .09, .04, -1.2, 1.15, 175), (15.5, 90, 0, .238, .1, 0, -.98, 1.0, 225)]
+    def f(t):
+        i = max(k for k in range(len(K)-1) if K[k][0] <= max(t, 0)); a, b = K[i], K[i+1]; u = (t-a[0])/(b[0]-a[0]); u = ss(u) if i in (1, 3) else min(max(u, 0), 1); v = [lp(x, y, u) for x, y in zip(a[1:], b[1:])]
+        r.rotation_euler = (R(v[1]), 0, R(v[0])); r.location = -(r.rotation_euler.to_matrix()@Vector((v[2], 0, v[3]))); n.inputs['Emission Strength'].default_value = 3.2*pr(t, 3.4, 4.6); look_at(sc, (v[4], v[5], v[6]), (0, 0, 0), v[7]); bpy.context.view_layer.update(); G['led'] = tuple(r.matrix_world@L)
     return sc, f, G
 def tight():
     sc, G = B4.tight(); c = flyP(sc, [(0, -34, -2.5, 17, 60, 1, 0, 32), (6.5, -15, -2.3, 6.5, 24, 2, 2, 29), (18.5, -10.5, -2.4, 4.2, 22, 2.4, 2.4, 29)])

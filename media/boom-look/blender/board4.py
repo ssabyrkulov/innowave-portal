@@ -26,7 +26,7 @@ def head():
     for o in b.objects: sc.collection.objects.link(o)
     r = bpy.data.objects['lamp']; r.rotation_euler = (math.radians(-62), 0, math.radians(-14)); r.location = (-.55, 0, 0)
     for m in bpy.data.materials:
-        if m.name == 'phosphor': n = m.node_tree.nodes['Principled BSDF']; n.inputs['Emission Color'].default_value = lin('#ffc350'); n.inputs['Emission Strength'].default_value = 14
+        if m.name == 'phosphor': n = m.node_tree.nodes['Principled BSDF']; n.inputs['Emission Color'].default_value = lin('#ffae1e'); n.inputs['Emission Strength'].default_value = 14
     camera(sc, (.1, -2.6, .55), (0, 0, .02), 125); bpy.context.view_layer.update(); W = lambda p: tuple(r.matrix_world@Vector(p)); return sc, {'led': W((.874, .02, -.01)), 'rad': W((.5, .16, .05)), 'sens': W((.16, 0, -.01))}
 def centre():
     return pt(131, view=lambda P, wd: (P(-4, -7.5)+[0, 0, 8.2], P(130, 1)+[0, 0, 6], 40))
