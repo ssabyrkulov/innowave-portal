@@ -16,3 +16,8 @@ python gorge.py D 131+300,4.6,5 131+520,-3,8 26 out.png 960x540 12 фото|бе
 Разделитель: `median_strip.py` (выпрямленная дорога из полос `gs/`), `median_fit.py`, `median_fit2.py` → `median.npy`. Ширина ограничена 3,6 м: снимки шире не показывают, проверено глазами.
 Края дороги через 25 м: `place.py trace.npz T D place.npz`. Карта и таблица: `place_map.py place.npz median.npy ../out/opory`. Разрезы: `sections.py`.
 Пороги «свободно / с работами / нельзя» выбраны нами для предварительного отбора, это не норма.
+
+## Расчёт опор
+- `opory_raschet.py` собирает `out/opory/raschet-opor.xlsx` (формулы живые, свет берёт из `opory_svet.py`).
+- `opory_chertezh.py` рисует `tipy-opor.png`, `zapros_zavod.py` делает запрос на завод.
+- Расчёт предварительный: массы, размеры панели 500 Вт, светораспределение и грунт приняты оценочно.
