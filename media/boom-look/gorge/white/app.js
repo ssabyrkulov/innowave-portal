@@ -1,4 +1,4 @@
-import * as T from './three.module.js'; import {KEYS,END,OV,IN,CARDS,MED} from './story.js';
+import * as T from './three.module.js'; import {KEYS,END,OV,IN,CARDS,MED} from './story.js'; import {PLAN} from './plan.js';const PS=PLAN.S,PD=PLAN.D,PE=i=>PS[i]+PD[i];let TT=0;
 const W=1920,H=1080,Q=new URLSearchParams(location.search),FPS=+(Q.get('fps')||30),$=i=>document.getElementById(i);
 const bin=async f=>await (await fetch(f)).arrayBuffer(), js=async f=>await (await fetch(f)).json();
 const [tb,tj,lb,ob,pb,trb,hb,rb,gb]=await Promise.all([bin('terrain.bin'),js('terrain.json'),bin('line.bin'),js('obj.json'),bin('poles.bin'),bin('trees.bin'),bin('houses.bin'),bin('rail.bin'),bin('g20.bin')]);
@@ -87,10 +87,11 @@ for(let f=0;f<n;f++){const s=TK[6][f],h=TK[7][f],a=TK[8][f],sg=cl((h-10)*1.1,0,1
 for(const j of [0,1,2,3,4,5])TK[j]=sm(TK[j],Math.round(FPS*.25));
 // общий вид всей трассы
 const OC=[-17500,-47000,37000],OT=[800,-5200,1500];
-function pose(t){const f=cl(Math.round(t*FPS),0,n-1);let p=[0,1,2].map(j=>TK[j][f]),q=[3,4,5].map(j=>TK[j][f]);const k=Math.max(1-ss(IN[0],IN[1],t),ss(OV[0],OV[1],t));if(k>0){const z=ss(0,1,k),drift=t<20?t*120:(t-OV[1])*70;const o=t>100?[OC[0]*1.22+drift,OC[1]*1.22,OC[2]*1.22]:[OC[0]+drift,OC[1]+drift*.2,OC[2]-drift*.3];
+const WN=Math.round(PLAN.END*FPS)+1;let WA=new Float64Array(WN);for(let i=0,f=0;f<WN;f++){const x=f/FPS,K=PLAN.K;while(i<K.length-2&&x>=K[i+1][0])i++;WA[f]=mix(K[i][1],K[i+1][1],cl((x-K[i][0])/(K[i+1][0]-K[i][0]),0,1))}WA=sm(WA,Math.round(FPS*.3));const warp=x=>{const u=cl(x*FPS,0,WN-1),i=Math.min(WN-2,Math.floor(u));return mix(WA[i],WA[i+1],u-i)},TOV=PLAN.K.find(k=>k[1]>181)[0];
+function pose(t){const u=cl(t*FPS,0,n-1),f=Math.min(n-2,Math.floor(u)),fr=u-f,A=j=>mix(TK[j][f],TK[j][f+1],fr);let p=[0,1,2].map(A),q=[3,4,5].map(A);const k=Math.max(1-ss(IN[0],IN[1],t),ss(OV[0],OV[1],t));if(k>0){const z=ss(0,1,k),drift=t<20?TT*55:(TT-TOV)*40;const o=t>100?[OC[0]*1.22+drift,OC[1]*1.22,OC[2]*1.22]:[OC[0]+drift,OC[1]+drift*.2,OC[2]-drift*.3];
   // расстояние до точки взгляда меняем по логарифму, чтобы подлёт был ровным
   const d0=Math.hypot(...[0,1,2].map(j=>p[j]-q[j])),D0=Math.hypot(...[0,1,2].map(j=>o[j]-OT[j])),d=Math.exp(mix(Math.log(d0),Math.log(D0),k)),w=cl((d-d0)/(D0-d0),0,1),u=[0,1,2].map(j=>mix((p[j]-q[j])/d0,(o[j]-OT[j])/D0,z)),l=Math.hypot(...u),g=[0,1,2].map(j=>mix(q[j],OT[j],w));p=[0,1,2].map(j=>g[j]+u[j]/l*d);q=g;p[2]=Math.max(p[2],gh(p[0],p[1])+30)}
-  return {p,q,k,s:TK[6][f],h:TK[7][f],a:TK[8][f]}}
+  return {p,q,k,s:A(6),h:A(7),a:A(8)}}
 // ---- надписи поверх
 const cv=$('ov'),cx=cv.getContext('2d'),INK='#1d2530';const pr=v=>{const p=v.clone().project(cam);return [(p.x+1)/2*W,(1-p.y)/2*H,p.z<1]};
 const op=(t,a,b,f=.45)=>Math.min(ss(a,a+f,t),1-ss(b-f,b,t));
@@ -103,7 +104,7 @@ const railAt=s=>{const q=at(s);let b=null,d=1e9;for(const r of RAIL){const e=Mat
 const nearPole=(s,g)=>{let b=null,d=1e9;for(let k=0;k<NP;k++){const e=Math.abs(PO[k*6+4]-s);const q=at(PO[k*6+4]),sd=Math.sign((PO[k*6]-q.x)*q.nx+(PO[k*6+1]-q.y)*q.ny);if(e<d&&(!g||sd==g)){d=e;b=k}}return {s:PO[b*6+4],v:new T.Vector3(PO[b*6],PO[b*6+1],PO[b*6+2])}};
 function overlay(t,s){cx.clearRect(0,0,W,H);for(const k in GH)GH[k].visible=false;let o;
  // км 109: почему не центр
- const a=7728;if((o=op(t,19.4,28))>0){gp(GH.c,a+30,0,.2,0,o);cross(PT(a+30,0,7),40,op(t,20.6,28));dim(PT(a-8,-1.45,.35),PT(a-8,1.45,.35),'есть около 3 м',INK,op(t,21.3,28),0,230);const k=op(t,23.4,28);dim(PT(a+14,-2.5,1.3),PT(a+14,2.5,1.3),'нужно 4–5 м','#dc4430',k,0,230)}
+ const a=7728;if((o=op(t,19.4,28))>0){gp(GH.c,a+30,0,.2,0,o);cross(PT(a+30,0,7),40,op(t,26.6,28));dim(PT(a-8,-1.45,.35),PT(a-8,1.45,.35),'есть около 3 м',INK,op(t,23.9,28),0,230);const k=op(t,20.2,28);dim(PT(a+14,-2.5,1.3),PT(a+14,2.5,1.3),'нужно 4–5 м','#dc4430',k,0,230)}
  if((o=op(t,31.2,39))>0){const p=nearPole(7862,-1),q=nearPole(p.s+25,1),e=at(p.s);dim(PT(p.s,-(e.h),.4),p.v.clone().setZ(e.z+.4),'от 1,75 м',INK,o,54);const k=op(t,33.4,39),A=PT(p.s,0,1.2),Bp=PT(p.s+25,0,1.2);dim(A,Bp,'25 м',INK,k,-50)}
  if((o=op(t,51,57))>0){const z=s+300;tag(PT(z,-60,-8),'обрыв к реке','#3c7f99',o,-60,-70,1);tag(PT(z,60,24),'склон','#7b6a55',o,60,-70,1)}
  if((o=op(t,70,80))>0){const z=21955,q=nearPole(21940);tag(PT(z,-26,-4),'река','#3c7f99',o,-60,-90,1);tag(PT(z,34,12),'склон','#7b6a55',o,60,-80,1);const k=op(t,73,80.3);tag(q.v,'усиленное основание','#c77f0a',k,190,70,1)}
@@ -113,15 +114,19 @@ function overlay(t,s){cx.clearRect(0,0,W,H);for(const k in GH)GH[k].visible=fals
  if((o=op(t,112.8,118.6))>0){gp(GH.r,c-25,e.h+1.9,-.1,0,o);tag(PT(c-25,e.h+1.9,.3),'сваи','#2b6fb0',o,110,80,1)}
  if((o=op(t,119.2,125.2))>0){gp(GH.c,c-25,0,.3,0,o);tag(PT(c-25,0,8),'только с разрешением','#dc4430',o,260,-30,1)}
  if((o=op(t,142.8,149.3))>0){tag(railAt(s+95),'рельсы','#4a5563',o,110,-80,1);tag(PT(s+105,-24,6),'склон','#c77f0a',op(t,144,149.3),-90,-90,1)}
- cx.globalAlpha=1;const ov=Math.max(1-ss(5.8,7.2,t),ss(180,181.3,t));if(ov>0){for(const [v,x,dx,dy] of [[0,'Кемин, км 101',150,-56],[20100,'село, км 121',190,-10],[30300,'теснина, км 117–134',-250,10],[68900,'Балыкчы, км 172',-40,-76]]){tag(PT(v,0,40),x,INK,ov*(t>100?1:ss(1.2+v/20000,2+v/20000,t)),dx,dy,1)}}cx.globalAlpha=1}
+ cx.globalAlpha=1;const ov=Math.max(1-ss(5.8,7.2,t),ss(180,181.3,t));if(ov>0){for(const [v,x,dx,dy] of [[0,'Кемин, км 101',150,-56],[20100,'село, км 121',190,-10],[30300,'теснина, км 117–134',-250,10],[68900,'Балыкчы, км 172',-40,-76]]){tag(PT(v,0,40),x,INK,ov*(t>100?1:ss(1.6+v/9500,2.6+v/9500,TT)),dx,dy,1)}}cx.globalAlpha=1}
 // полоска внизу
 {const b=$('bar').getContext('2d'),C=['#2fa562','#8cc152','#f2b135','#dc4430','#5b7fb5'];for(let i=0;i<ob.sch.length;i++){b.fillStyle=C[ob.sch[i]];b.fillRect(i/ob.sch.length*1680,0,1680/ob.sch.length+.7,14)}}
 const WD={2:['место есть','#2fa562'],1:['нужны работы','#e39a14'],0:['места нет','#dc4430']};
 function hud(t,s,a,k){const f=cl(s+Math.min(a*.5,1500),0,70699),i=cl(Math.floor(f/25),0,ob.L.length-1),vis=1-k>.5?ss(.0,.25,1-k-.5):0,km=101+Math.floor(f/1000);$('km').textContent='км '+km+'+'+String(Math.floor(f%1000/10)*10).padStart(3,'0');for(const [id,v] of [['l',ob.L[i]],['r',ob.R[i]]]){const w=ob.br[i]?['на мосту','#5b7fb5']:WD[v];$(id).textContent=w[0];$(id+'d').style.background=w[1]}$('m').textContent=(MED.find(q=>f>=q[0]&&f<q[1])||MED[0])[2];$('hud').style.opacity=vis;$('live').style.opacity=vis;$('foot').style.opacity=vis;$('mk').style.left=(120+f/70700*1680)+'px';
- const t1=op(t,.5,7.4,.7);$('title').style.opacity=t1;$('title').style.transform=`translateY(${(1-ss(.5,1.6,t))*26}px)`;$('leg').style.opacity=op(t,2.2,7.4,.6);
- let o=0;for(const c of CARDS){const q=op(t,c[0],c[1],.4);if(q>0){o=q;if($('ct').textContent!=c[2]){$('ct').textContent=c[2];$('cp').textContent=c[3]}$('card').style.transform=`translateY(${(1-ss(c[0],c[0]+.5,t))*22}px)`}}$('card').style.opacity=o;const z=ss(181.3,182.2,t);$('fin').style.opacity=z;document.querySelectorAll('#fin .it').forEach((e,j)=>{const q=ss(181.8+j*.45,182.4+j*.45,t);e.style.opacity=q;e.style.transform=`translateY(${(1-q)*18}px)`});$('src').style.opacity=Math.max(op(t,.5,7.4),z);$('white').style.opacity=Math.max(1-ss(0,.7,t),ss(END-.8,END-.05,t))}
-window.N=Math.round(END*FPS);window.frame=t=>{const c=pose(t),D=Math.hypot(...[0,1,2].map(j=>c.p[j]-c.q[j]));const Hh=c.p[2]-gh(c.p[0],c.p[1]);cam.near=cl(Math.min(Hh*.25,D*.05),.6,3000);cam.far=cl(D*9,45000,2e5);cam.position.set(...c.p);cam.lookAt(...c.q);cam.setViewOffset(W,H,0,(t>100?215:-70)*c.k,W,H);cam.updateProjectionMatrix();cam.updateMatrixWorld();
- U.fog.value.set(Math.max(1800,D*1.5),Math.max(26000,D*3.5));U.reveal.value=t<8?mix(-300,71500,ss(1.4,6.2,t)):1e6;U.grow.value=t<29?-1:(t-29)*(t<33?70:900)+(t>33?(-720+0):0);if(t>=33)U.grow.value=280+(t-33)*900;U.cont.value=ss(150,700,Hh);
+ const t1=op(TT,.5,PS[2]-.2,.7);$('title').style.opacity=t1;/**/$('title').style.transform=`translateY(${(1-ss(.5,1.6,TT))*26}px)`;$('leg').style.opacity=op(TT,3,PS[2]-.2,.6);
+ const sh=(id,o,y=18)=>{const e=$(id);e.style.opacity=o;e.style.transform=`translateY(${(1-o)*y}px)`};const on=(x,f=.5)=>ss(x,x+f,TT),pe=PE(4)+.1;
+ $('ans').style.opacity=op(TT,PS[2]+.2,PS[3]-.1,.4);sh('a1',on(PS[2]+CUE.a1));sh('a2',on(PS[2]+CUE.a2));sh('a3',on(PS[2]+CUE.a3));
+ $('veil').style.opacity=.8*op(TT,PS[3]-.1,pe+.4,.6);$('nrm').style.opacity=op(TT,PS[3],pe,.5);sh('n1',on(PS[3]+CUE.n1));sh('n2',on(PS[3]+CUE.n2));sh('n3',on(PS[3]+CUE.n3));sh('n4',on(PS[4]+.2));
+ let o=0;for(const c of CARDS){const q=op(t,c[0],c[1],.4);if(q>0){o=q;if($('ct').textContent!=c[2]){$('ct').textContent=c[2];$('cp').textContent=c[3];$('cs').textContent=c[4]||'';$('cs').style.display=c[4]?'block':'none'}$('card').style.transform=`translateY(${(1-ss(c[0],c[0]+.5,t))*22}px)`}}$('card').style.opacity=o;const z=on(PS[22]-.1,.8);$('fin').style.opacity=z;CUE.f.forEach((c,j)=>sh('f'+j,on(PS[22]+c),14));
+ const g=(id,x,y)=>{const q=on(x,.7)*(y?1-on(y,.6):1),e=$(id);e.style.maxHeight=q*260+'px';e.style.marginTop=q*24+'px';e.style.paddingTop=q*22+'px';e.style.borderTopWidth=q>0?'1px':'0';e.style.opacity=ss(.4,1,q)};g('z1',PS[23]-.2);g('z2',PS[24]-.1,PS[25]-.5);g('z3',PS[25]+.1);CUE.p.forEach((c,j)=>sh('p'+j,on(PS[23]+c),12));$('src').style.opacity=Math.max(op(TT,.5,PS[2]),z);$('white').style.opacity=Math.max(1-ss(0,.7,TT),ss(PLAN.END-.8,PLAN.END-.05,TT))}
+const CUE=PLAN.CUE;window.N=Math.round(PLAN.END*FPS);window.frame=T_=>{TT=T_;const t=warp(T_);const c=pose(t),D=Math.hypot(...[0,1,2].map(j=>c.p[j]-c.q[j]));const Hh=c.p[2]-gh(c.p[0],c.p[1]);cam.near=cl(Math.min(Hh*.25,D*.05),.6,3000);cam.far=cl(D*9,45000,2e5);cam.position.set(...c.p);cam.lookAt(...c.q);cam.setViewOffset(W,H,0,(t>100?215:-70)*c.k,W,H);cam.updateProjectionMatrix();cam.updateMatrixWorld();
+ U.fog.value.set(Math.max(1800,D*1.5),Math.max(26000,D*3.5));U.reveal.value=t<8?mix(-300,71500,ss(1.5,9,TT)):1e6;U.grow.value=t<29?-1:(t-29)*(t<33?70:900)+(t>33?(-720+0):0);if(t>=33)U.grow.value=280+(t-33)*900;U.cont.value=ss(150,700,Hh);
  for(const M of near){const d=Math.hypot(M.c[0]-c.p[0],M.c[1]-c.p[1],c.p[2]-1500);M.geometry.index=LOD[d<2600?0:d<9000?1:2]} for(const M of TM){const d=Math.hypot(M.c[0]-c.p[0],M.c[1]-c.p[1]);M.visible=d<(M.sh?1300:4200)&&c.h<1500&&c.k<.35} for(const M of near_)M.visible=Hh<2000;PSH.visible=Hh<400&&t>=29.8;
- cars(t,c.s,c.k>.3?9999:c.h);overlay(t,c.s);R.render(sc,cam);hud(t,c.s,c.a,c.k);return [c.s,c.h]};
+ cars(TT,c.s,c.k>.3?9999:c.h);overlay(t,c.s);R.render(sc,cam);hud(t,c.s,c.a,c.k);return [c.s,c.h]};
 window.ready=1;
